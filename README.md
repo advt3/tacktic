@@ -23,6 +23,10 @@ tacktic enroll                             # turn Tacktic on for this repository
 tacktic check                              # compare the current change with the targets
 ```
 
+Shell completion for bash, zsh and fish: add `source <(tacktic completion bash)`
+(or `zsh`) to your shell rc file, or for fish run
+`tacktic completion fish > ~/.config/fish/completions/tacktic.fish`.
+
 See [docs/usage.md](docs/usage.md) for all commands and defaults, and
 [docs/dev.md](docs/dev.md) to build from source or contribute.
 
