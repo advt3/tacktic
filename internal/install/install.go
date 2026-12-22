@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/advt3/tacktic/internal/assets"
@@ -242,4 +243,74 @@ func write(root string, tree map[string][]byte) error {
 		}
 	}
 	return nil
+}
+
+type skillsRecord struct {
+	Schema int      `yaml:"schema"`
+	Source string   `yaml:"source"`
+	Skills []string `yaml:"skills"`
+}
+
+// UpdateSkills replaces the skills tacktic update packed earlier with the new
+// ones (path under skills/ -> content), leaving the built-in skill alone. The
+// swap is all or nothing: on any error the previous skills are back in place.
+// Claude Code reads plugin files in new sessions, so nothing is re-registered.
+func UpdateSkills(source string, names []string, files map[string][]byte) error {
+	unlock, err := lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	r, err := loadRecord()
+	if err != nil {
+		return err
+	}
+	if r == nil {
+		return errors.New("tacktic is not installed: run tacktic install first")
+	}
+	dir, err := home.Path("claude-plugin", "plugin", "skills")
+	if err != nil {
+		return err
+	}
+	rp, err := home.Path("skills.yaml")
+	if err != nil {
+		return err
+	}
+	var prev skillsRecord
+	if _, err := home.Load(rp, &prev); err != nil {
+		return err
+	}
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(dir, n)); err == nil && !slices.Contains(prev.Skills, n) {
+			return fmt.Errorf("skill %q clashes with a skill that tacktic did not pack", n)
+		}
+	}
+	staged, aside := dir+".new", dir+".old"
+	os.RemoveAll(staged)
+	os.RemoveAll(aside)
+	defer os.RemoveAll(staged)
+	if err := os.CopyFS(staged, os.DirFS(dir)); err != nil {
+		return err
+	}
+	for _, n := range prev.Skills {
+		if err := os.RemoveAll(filepath.Join(staged, n)); err != nil {
+			return err
+		}
+	}
+	if err := write(staged, files); err != nil {
+		return err
+	}
+	if err := os.Rename(dir, aside); err != nil {
+		return err
+	}
+	if err := os.Rename(staged, dir); err != nil {
+		os.Rename(aside, dir)
+		return err
+	}
+	if err := home.Save(rp, &skillsRecord{Schema: home.SchemaVersion, Source: source, Skills: names}); err != nil {
+		os.RemoveAll(dir)
+		os.Rename(aside, dir)
+		return err
+	}
+	return os.RemoveAll(aside)
 }

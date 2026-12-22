@@ -5,6 +5,8 @@ package settings
 import (
 	_ "embed"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -86,4 +88,38 @@ Sprawl comes first: aim to change at most %d files in at most %d directories. Pr
 Size comes second: aim for about %d changed lines.
 Go slowly on risk surfaces (auth, secrets, migrations, CI, dependency files); paths like: %s (glob patterns, ** matches any depth).`,
 		s.Sprawl.TargetFiles, s.Sprawl.TargetDirs, s.Size.TargetDiffLines, strings.Join(s.RiskSurfaces, ", "))
+}
+
+// User is the optional ~/.tacktic/settings.yaml, which overrides defaults.
+type User struct {
+	Schema       int    `yaml:"schema"`
+	SkillsSource string `yaml:"skills_source"`
+}
+
+// SkillsSource returns the folder of the user's own skills. It must be an
+// absolute path or start with ~/.
+func SkillsSource() (string, error) {
+	p, err := home.Path("settings.yaml")
+	if err != nil {
+		return "", err
+	}
+	var u User
+	if _, err := home.Load(p, &u); err != nil {
+		return "", err
+	}
+	if u.SkillsSource == "" {
+		return "", fmt.Errorf("skills_source is not set: add it to %s", p)
+	}
+	src := u.SkillsSource
+	if rest, ok := strings.CutPrefix(src, "~/"); ok {
+		h, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		src = filepath.Join(h, rest)
+	}
+	if !filepath.IsAbs(src) {
+		return "", fmt.Errorf("%s: skills_source must be an absolute path or start with ~/, got %q", p, u.SkillsSource)
+	}
+	return src, nil
 }

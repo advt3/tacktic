@@ -29,7 +29,7 @@ func Render(version, bin string) (map[string][]byte, error) {
 		if err != nil {
 			return err
 		}
-		s := strings.NewReplacer("{{VERSION}}", version, "{{BIN}}", shellQuote(bin), "{{BIN_RAW}}", bin).Replace(string(b))
+		s := strings.NewReplacer("{{VERSION}}", version, "{{BIN}}", ShellQuote(bin), "{{BIN_RAW}}", bin).Replace(string(b))
 		out[p] = []byte(s)
 		return nil
 	})
@@ -60,6 +60,7 @@ func Render(version, bin string) (map[string][]byte, error) {
 	return out, nil
 }
 
-func shellQuote(s string) string {
+// ShellQuote quotes s for use in a POSIX shell command.
+func ShellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

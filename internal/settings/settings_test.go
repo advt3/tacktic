@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -52,5 +54,37 @@ func TestGuidanceStatesTheBudgets(t *testing.T) {
 		if !strings.Contains(g, want) {
 			t.Errorf("guidance lacks %q:\n%s", want, g)
 		}
+	}
+}
+
+func TestSkillsSource(t *testing.T) {
+	h := t.TempDir()
+	t.Setenv("HOME", h)
+	if _, err := SkillsSource(); err == nil || !strings.Contains(err.Error(), "skills_source is not set") {
+		t.Fatalf("no file: %v", err)
+	}
+	set := func(body string) {
+		os.MkdirAll(filepath.Join(h, ".tacktic"), 0o755)
+		os.WriteFile(filepath.Join(h, ".tacktic", "settings.yaml"), []byte(body), 0o644)
+	}
+	set("schema: 1\nskills_source: ~/mine\n")
+	if got, err := SkillsSource(); err != nil || got != filepath.Join(h, "mine") {
+		t.Fatalf("tilde: %q %v", got, err)
+	}
+	set("schema: 1\nskills_source: /abs/skills\n")
+	if got, _ := SkillsSource(); got != "/abs/skills" {
+		t.Fatalf("abs: %q", got)
+	}
+	set("schema: 1\nskills_source: rel/dir\n")
+	if _, err := SkillsSource(); err == nil || !strings.Contains(err.Error(), "absolute") {
+		t.Fatalf("relative: %v", err)
+	}
+	set("schema: 1\nskils_source: /x\n")
+	if _, err := SkillsSource(); err == nil {
+		t.Fatal("unknown key accepted")
+	}
+	set("schema: 9\nskills_source: /x\n")
+	if _, err := SkillsSource(); err == nil || !strings.Contains(err.Error(), "upgrade tacktic") {
+		t.Fatalf("newer schema: %v", err)
 	}
 }

@@ -605,3 +605,30 @@ func TestCheckRiskPatternsMatchLikeGlobs(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdatePacksSkillsFromTheSource(t *testing.T) {
+	r := newRig(t)
+	if _, e, code := r.run("update"); code != 1 || !strings.Contains(e, "skills_source is not set") {
+		t.Fatalf("no setting: %d %s", code, e)
+	}
+	src := filepath.Join(r.home, "skills")
+	os.MkdirAll(filepath.Join(r.home, ".tacktic"), 0o755)
+	os.WriteFile(filepath.Join(r.home, ".tacktic", "settings.yaml"), []byte("schema: 1\nskills_source: "+src+"\n"), 0o644)
+	if _, e, code := r.run("update"); code != 1 || !strings.Contains(e, "skills source") {
+		t.Fatalf("missing source: %d %s", code, e)
+	}
+	os.MkdirAll(filepath.Join(src, "mine"), 0o755)
+	os.WriteFile(filepath.Join(src, "mine", "SKILL.md"), []byte("---\nname: mine\ndescription: Mine.\n---\nbody\n"), 0o644)
+	if _, e, code := r.run("update"); code != 1 || !strings.Contains(e, "run tacktic install first") {
+		t.Fatalf("not installed: %d %s", code, e)
+	}
+	r.must("install")
+	out := r.must("update")
+	if !strings.Contains(out, "packed 1 skills") {
+		t.Fatalf("out: %s", out)
+	}
+	b, err := os.ReadFile(filepath.Join(r.home, ".tacktic", "claude-plugin", "plugin", "skills", "mine", "SKILL.md"))
+	if err != nil || !strings.Contains(string(b), "'/opt/tacktic bin/tacktic' status") {
+		t.Fatalf("packed skill: %v %s", err, b)
+	}
+}

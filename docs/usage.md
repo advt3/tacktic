@@ -10,6 +10,12 @@ Register the Tacktic plugin with Claude Code for your user.
 
 Records the install in ~/.tacktic/install.yaml.
 
+## tacktic update
+
+Pack your own skills into the Tacktic plugin.
+
+Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result.
+
 ## tacktic uninstall
 
 Remove Tacktic's plugin files and registration.

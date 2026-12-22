@@ -12,8 +12,8 @@ func TestShellQuote(t *testing.T) {
 		"/a b/tacktic":     "'/a b/tacktic'",
 		"it's":             `'it'\''s'`,
 	} {
-		if got := shellQuote(in); got != want {
-			t.Errorf("shellQuote(%q) = %s, want %s", in, got, want)
+		if got := ShellQuote(in); got != want {
+			t.Errorf("ShellQuote(%q) = %s, want %s", in, got, want)
 		}
 	}
 }
