@@ -21,6 +21,21 @@ tacktic uninstall   # remove the plugin
 tacktic version     # print the version
 ```
 
+## Install
+
+Download the tarball for your platform (`darwin_arm64` or `linux_amd64`) and
+`SHA256SUMS` from the latest GitHub release, then:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS   # on macOS: shasum -a 256 -c SHA256SUMS --ignore-missing
+tar -xzf tacktic_<version>_<os>_<arch>.tar.gz
+mv tacktic ~/.local/bin/                   # any directory on your PATH
+tacktic install                            # register the plugin with Claude Code
+cd my-repo && tacktic enroll               # turn Tacktic on for a repository
+```
+
+Releases are cut by pushing a `v*` tag, for example `v0.1.0`.
+
 ## Defaults
 
 `tacktic settings` prints them, sprawl first: `target_files` and `target_dirs`,

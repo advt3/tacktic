@@ -8,6 +8,8 @@ vars:
     sh: git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//' | grep . || echo 0.0.0-dev
   BUILT:
     sh: date -u +%Y%m%dT%H%MZ
+  # Release targets as os/arch; add a target by adding a word.
+  RELEASE_TARGETS: darwin/arm64 linux/amd64
   LDFLAGS: -X github.com/advt3/tacktic/internal/version.Number={{.NUMBER}} -X github.com/advt3/tacktic/internal/version.Built={{.BUILT}}
 
 env:
@@ -40,3 +42,22 @@ tasks:
         total=$(go tool cover -func=build/coverage.out | awk '/^total:/ {sub(/%/, "", $3); print $3}')
         echo "total coverage: ${total}% (minimum {{.COVERAGE_MIN}}%)"
         awk -v t="$total" -v m={{.COVERAGE_MIN}} 'BEGIN { exit !(t+0 >= m) }' || { echo "coverage ${total}% is below the minimum {{.COVERAGE_MIN}}%" >&2; exit 1; }
+
+  release:
+    desc: Cross-compile the release targets into build/release/ with archives and SHA256SUMS
+    cmds:
+      - rm -rf build/release
+      - mkdir -p build/release
+      - |
+        set -e
+        for target in {{.RELEASE_TARGETS}}; do
+          os=${target%/*}; arch=${target#*/}
+          name=tacktic_{{.NUMBER}}_${os}_${arch}
+          stage=build/release/$name
+          mkdir -p "$stage"
+          GOOS=$os GOARCH=$arch go build -ldflags "{{.LDFLAGS}}" -o "$stage/tacktic" ./cmd/tacktic
+          cp README.md "$stage/"
+          tar -C "$stage" -czf "build/release/$name.tar.gz" tacktic README.md
+          rm -rf "$stage"
+        done
+        cd build/release && sha256sum *.tar.gz > SHA256SUMS
