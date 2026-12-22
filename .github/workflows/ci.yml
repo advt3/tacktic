@@ -9,6 +9,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # This repository uses SHA-256 object ids; fetching the PR merge commit by id fails.
+          ref: ${{ github.head_ref || github.ref }}
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
