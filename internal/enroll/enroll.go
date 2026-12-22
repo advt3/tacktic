@@ -4,8 +4,10 @@ package enroll
 
 import (
 	"errors"
-	"os"
+	"fmt"
+	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/advt3/tacktic/internal/home"
 )
@@ -18,8 +20,9 @@ type file struct {
 	Projects map[string]struct{} `yaml:"projects"`
 }
 
-// Root returns the canonical root of the git repository containing dir.
-// A .git directory or file (worktree) marks the root.
+// Root returns the canonical root of the git repository containing dir. A
+// linked worktree maps to the root of its main repository, so enrolling a
+// repository covers its worktrees. Git decides what counts as a repository.
 func Root(dir string) (string, error) {
 	d, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -28,16 +31,33 @@ func Root(dir string) (string, error) {
 	if d, err = filepath.Abs(d); err != nil {
 		return "", err
 	}
-	for {
-		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
-			return d, nil
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			return "", ErrNotRepo
-		}
-		d = parent
+	cmd := exec.Command("git", "-C", d, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir")
+	out, err := cmd.Output()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return "", ErrNotRepo
 	}
+	if err != nil {
+		return "", fmt.Errorf("cannot run git: %w", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != 3 {
+		return "", fmt.Errorf("unexpected output from git rev-parse: %q", out)
+	}
+	top, gitDir, common := lines[0], lines[1], lines[2]
+	root := top
+	if gitDir != common && filepath.Base(common) == ".git" { // linked worktree
+		root = filepath.Dir(common)
+	}
+	return filepath.EvalSymlinks(root)
+}
+
+func lock() (func(), error) {
+	p, err := home.Path("projects.yaml")
+	if err != nil {
+		return nil, err
+	}
+	return home.Lock(p)
 }
 
 func load() (string, *file, error) {
@@ -62,6 +82,11 @@ func Enroll(dir string) (root string, changed bool, err error) {
 	if root, err = Root(dir); err != nil {
 		return "", false, err
 	}
+	unlock, err := lock()
+	if err != nil {
+		return "", false, err
+	}
+	defer unlock()
 	p, f, err := load()
 	if err != nil {
 		return "", false, err
@@ -78,6 +103,11 @@ func Unenroll(dir string) (root string, changed bool, err error) {
 	if root, err = Root(dir); err != nil {
 		return "", false, err
 	}
+	unlock, err := lock()
+	if err != nil {
+		return "", false, err
+	}
+	defer unlock()
 	p, f, err := load()
 	if err != nil {
 		return "", false, err

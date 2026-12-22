@@ -3,23 +3,38 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/advt3/tacktic/internal/install"
 	"github.com/advt3/tacktic/internal/version"
 )
 
 type fakeClaude struct {
-	calls  [][]string
-	failOn string // fail when the joined args contain this
+	mu       sync.Mutex
+	calls    [][]string
+	failOn   string // fail when the joined args contain this
+	failOnce bool   // clear failOn after it has failed once
+	missing  string // report "already not registered" when the joined args contain this
 }
 
 func (f *fakeClaude) Run(args ...string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	j := strings.Join(args, " ")
 	f.calls = append(f.calls, args)
+	if f.missing != "" && strings.Contains(j, f.missing) {
+		return install.ErrNotRegistered
+	}
 	if f.failOn != "" && strings.Contains(j, f.failOn) {
+		if f.failOnce {
+			f.failOn = ""
+		}
 		return errors.New("boom: " + j)
 	}
 	return nil
@@ -42,8 +57,11 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) repo(name string) string {
 	d := filepath.Join(r.home, "work", name)
-	if err := os.MkdirAll(filepath.Join(d, ".git"), 0o755); err != nil {
+	if err := os.MkdirAll(d, 0o755); err != nil {
 		r.t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", d).CombinedOutput(); err != nil {
+		r.t.Fatalf("git init: %v\n%s", err, out)
 	}
 	return d
 }
@@ -274,5 +292,143 @@ func TestNewerSchemaIsRefusedAndNothingWritten(t *testing.T) {
 		if file == "install.yaml" && (r.exists(".tacktic/claude-plugin") || len(r.claude.calls) > 1) {
 			t.Fatal("install wrote or registered something")
 		}
+	}
+}
+
+func TestFailedUpgradeRestoresPreviousInstall(t *testing.T) {
+	r := newRig(t)
+	old, oldB := version.Number, version.Built
+	defer func() { version.Number, version.Built = old, oldB }()
+	version.Number, version.Built = "0.1.0", "20261222T0704Z"
+	r.must("install")
+	before := r.read(".tacktic/claude-plugin/plugin/.claude-plugin/plugin.json")
+	record := r.read(".tacktic/install.yaml")
+
+	version.Number, version.Built = "0.2.0", "20270101T0000Z"
+	r.claude.calls = nil
+	r.claude.failOn = "plugin install"
+	r.claude.failOnce = true
+	if _, _, code := r.run("install"); code == 0 {
+		t.Fatal("expected the upgrade to fail")
+	}
+	if got := r.read(".tacktic/claude-plugin/plugin/.claude-plugin/plugin.json"); got != before {
+		t.Fatalf("old plugin files not restored:\n%s", got)
+	}
+	if r.read(".tacktic/install.yaml") != record {
+		t.Fatal("install.yaml changed")
+	}
+	if r.exists(".tacktic/claude-plugin.new") || r.exists(".tacktic/claude-plugin.old") {
+		t.Fatal("left staging directories behind")
+	}
+	// the old version is registered again: the last two calls re-add it
+	n := len(r.claude.calls)
+	if n < 2 || r.claude.calls[n-1][1] != "install" || r.claude.calls[n-2][2] != "add" {
+		t.Fatalf("old install not re-registered: %v", r.claude.calls)
+	}
+}
+
+func TestUpgradeFailureThatCannotRestoreDropsTheRecord(t *testing.T) {
+	r := newRig(t)
+	r.must("install")
+	r.claude.failOn = "plugin install" // new and restore both fail
+	if _, _, code := r.run("install"); code == 0 {
+		t.Fatal("expected failure")
+	}
+	if r.exists(".tacktic/install.yaml") {
+		t.Fatal("record claims an install that is not there")
+	}
+}
+
+func TestUninstallRecoversFromPartialState(t *testing.T) {
+	// plugin already removed by hand
+	r := newRig(t)
+	r.must("install")
+	r.claude.missing = "plugin uninstall"
+	r.must("uninstall")
+	if r.exists(".tacktic/claude-plugin") || r.exists(".tacktic/install.yaml") {
+		t.Fatal("files remain")
+	}
+
+	// marketplace remove fails once: the first uninstall reports it and keeps
+	// the record, the second finishes the job
+	r = newRig(t)
+	r.must("install")
+	r.claude.failOn, r.claude.failOnce = "marketplace remove", true
+	if _, _, code := r.run("uninstall"); code == 0 {
+		t.Fatal("expected failure")
+	}
+	if !r.exists(".tacktic/install.yaml") {
+		t.Fatal("record dropped while registration is unresolved")
+	}
+	r.claude.missing = "plugin uninstall" // the plugin step already worked
+	r.must("uninstall")
+	if r.exists(".tacktic/claude-plugin") || r.exists(".tacktic/install.yaml") {
+		t.Fatal("files remain")
+	}
+}
+
+func TestWorktreeIsEnrolledWithItsRepository(t *testing.T) {
+	r := newRig(t)
+	repo := r.repo("main")
+	git := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("commit", "-q", "--allow-empty", "-m", "x")
+	wt := filepath.Join(r.home, "work", "wt")
+	git("worktree", "add", "-q", wt)
+
+	r.cwd = wt
+	if out := r.must("status"); !strings.Contains(out, "OFF") {
+		t.Fatalf("before enroll: %s", out)
+	}
+	r.cwd = repo
+	r.must("enroll")
+	r.cwd = wt
+	if out := r.must("status"); strings.Contains(out, "OFF") {
+		t.Fatalf("worktree not ON after enrolling its repo: %s", out)
+	}
+	// enrolling from the worktree adds no second entry
+	r.must("enroll")
+	if strings.Count(r.read(".tacktic/projects.yaml"), "/work/") != 1 {
+		t.Fatalf("worktree counted as a separate repo:\n%s", r.read(".tacktic/projects.yaml"))
+	}
+}
+
+func TestEmptyGitDirectoryIsNotARepo(t *testing.T) {
+	r := newRig(t)
+	d := filepath.Join(r.home, "work", "fake")
+	os.MkdirAll(filepath.Join(d, ".git"), 0o755)
+	r.cwd = d
+	if _, _, code := r.run("enroll"); code == 0 {
+		t.Fatal("an empty .git directory must not enroll")
+	}
+}
+
+func TestParallelEnrollsKeepEveryEntry(t *testing.T) {
+	r := newRig(t)
+	const n = 16
+	var repos []string
+	for i := 0; i < n; i++ {
+		repos = append(repos, r.repo(fmt.Sprintf("r%d", i)))
+	}
+	var wg sync.WaitGroup
+	for _, d := range repos {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var out, errb bytes.Buffer
+			deps := Deps{Claude: r.claude, Cwd: func() (string, error) { return d, nil }, Bin: func() (string, error) { return "/bin/x", nil }}
+			if code := RunWith(deps, []string{"enroll"}, &out, &errb); code != 0 {
+				t.Errorf("enroll %s: %s", d, errb.String())
+			}
+		}()
+	}
+	wg.Wait()
+	if got := strings.Count(r.read(".tacktic/projects.yaml"), "/work/r"); got != n {
+		t.Fatalf("kept %d of %d entries:\n%s", got, n, r.read(".tacktic/projects.yaml"))
 	}
 }
