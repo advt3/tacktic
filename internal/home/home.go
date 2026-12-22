@@ -47,21 +47,30 @@ func Load(path string, doc any) (found bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	if err := Decode(path, b, doc); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// Decode parses YAML bytes strictly into doc: unknown keys, wrong types and a
+// schema newer than this binary understands are errors that name the file (name).
+func Decode(name string, b []byte, doc any) error {
 	var head struct {
 		Schema int `yaml:"schema"`
 	}
 	if err := yaml.Unmarshal(b, &head); err != nil {
-		return false, fmt.Errorf("%s is not valid YAML: %w", path, err)
+		return fmt.Errorf("%s is not valid YAML: %w", name, err)
 	}
 	if head.Schema > SchemaVersion {
-		return false, fmt.Errorf("%s has schema %d but this tacktic understands up to %d: upgrade tacktic", path, head.Schema, SchemaVersion)
+		return fmt.Errorf("%s has schema %d but this tacktic understands up to %d: upgrade tacktic", name, head.Schema, SchemaVersion)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(doc); err != nil {
-		return false, fmt.Errorf("%s is invalid: %w", path, err)
+		return fmt.Errorf("%s is invalid: %w", name, err)
 	}
-	return true, nil
+	return nil
 }
 
 // Save writes doc as YAML atomically (temp file in the same directory, then rename).

@@ -1,0 +1,14 @@
+schema: 1
+# All values are targets: guidance the agent aims for, never a hard stop.
+sprawl:
+  target_files: 8
+  target_dirs: 3
+size:
+  target_diff_lines: 500
+risk_surfaces:
+  - "**/auth/**"
+  - "**/*secret*"
+  - "**/migrations/**"
+  - ".github/workflows/**"
+  - "go.mod"
+  - "package.json"

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `tacktic settings` prints built-in guidance defaults, sprawl first (files, directories), then size, then risk surfaces. In enrolled repositories the sample skill passes them to the agent. All are targets, not limits. Loading is strict: unknown keys, wrong types or a newer schema fail.
+
 ## 0.1.0
 
 - `tacktic install` registers a Tacktic plugin with one sample skill in Claude Code for your user; `tacktic uninstall` removes it.

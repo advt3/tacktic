@@ -178,11 +178,24 @@ func TestStatusOnlyOnInEnrolledRepo(t *testing.T) {
 	if out := r.must("status"); !strings.Contains(out, "ON") || !strings.Contains(out, CheckPhrase) {
 		t.Fatalf("enrolled subdir: %s", out)
 	}
+	for _, want := range []string{"8 files", "3 directories", "500 changed lines", "auth", "secrets", "migrations", "CI", "dependency files"} {
+		if !strings.Contains(r.must("status"), want) {
+			t.Fatalf("enrolled status lacks %q", want)
+		}
+	}
 	for _, cwd := range []string{b, t.TempDir()} {
 		r.cwd = cwd
-		if out := r.must("status"); !strings.Contains(out, "OFF") || strings.Contains(out, CheckPhrase) {
+		if out := r.must("status"); !strings.Contains(out, "OFF") || strings.Contains(out, CheckPhrase) || strings.Contains(out, "sprawl") {
 			t.Fatalf("%s: %s", cwd, out)
 		}
+	}
+}
+
+func TestSettingsPrintsDefaultsSprawlFirst(t *testing.T) {
+	out := newRig(t).must("settings")
+	i, j, k := strings.Index(out, "sprawl.target_files: 8"), strings.Index(out, "size.target_diff_lines: 500"), strings.Index(out, "risk_surfaces:")
+	if i < 0 || j < i || k < j || !strings.Contains(out, "sprawl.target_dirs: 3") {
+		t.Fatalf("settings output: %s", out)
 	}
 }
 
