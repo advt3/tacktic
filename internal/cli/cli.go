@@ -161,7 +161,7 @@ func (c checkCmd) Run(e *env) error {
 	if err != nil {
 		return err
 	}
-	ch, err := check.Measure(cwd, c.Base)
+	ch, err := check.Measure(cwd, c.Base, s.RiskSurfaces)
 	if err != nil {
 		return err
 	}

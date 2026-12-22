@@ -584,3 +584,24 @@ func TestStatusAndSkillTellAgentToRunCheck(t *testing.T) {
 		t.Fatalf("skill:\n%s", skill)
 	}
 }
+
+func TestCheckRiskPatternsMatchLikeGlobs(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	risky := []string{"go.mod", "a/b/go.mod", "auth/x.go", "internal/auth/login.go", "svc/authn.go", "a/my_oauth_client.go", "secrets.yaml", "db/migrations/001.sql", ".github/workflows/ci.yml"}
+	plain := []string{"main.go", "a/go.mod.bak", "x/.github/workflows/ci.yml", "internal/ok/main.go"}
+	for _, p := range append(append([]string{}, risky...), plain...) {
+		put(t, d, p, "x\n")
+	}
+	out := r.must("check")
+	for _, p := range risky {
+		if !strings.Contains(out, "\n  "+p+"\n") {
+			t.Errorf("%s should be listed:\n%s", p, out)
+		}
+	}
+	for _, p := range plain {
+		if strings.Contains(out, "\n  "+p+"\n") {
+			t.Errorf("%s should not be listed:\n%s", p, out)
+		}
+	}
+}

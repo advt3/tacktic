@@ -4,11 +4,10 @@ package check
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,11 +19,13 @@ import (
 type Change struct {
 	Paths []string // changed paths, slash separated, sorted
 	Lines int      // added plus removed
+	Risky []string // changed paths matching a risk surface pattern, sorted
 }
 
 // Measure reads the change in the git work tree containing dir against base,
-// or against the merge-base with the default branch when base is empty.
-func Measure(dir, base string) (Change, error) {
+// or against the merge-base with the default branch when base is empty. Git
+// matches the risk surface patterns, as glob pathspecs.
+func Measure(dir, base string, patterns []string) (Change, error) {
 	top, err := git(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return Change{}, fmt.Errorf("not inside a git repository: run this from a repository with a change to check")
@@ -63,7 +64,7 @@ func Measure(dir, base string) (Change, error) {
 		if p == "" {
 			continue
 		}
-		n, err := countLines(filepath.Join(root, filepath.FromSlash(p)))
+		n, err := newFileLines(root, p)
 		if err != nil {
 			return c, err
 		}
@@ -71,23 +72,42 @@ func Measure(dir, base string) (Change, error) {
 		c.Lines += n
 	}
 	sort.Strings(c.Paths)
+	seen := map[string]bool{}
+	for _, pat := range patterns {
+		spec := ":(glob)" + pat
+		for _, args := range [][]string{
+			{"diff", "--name-only", "--no-renames", "-z", mb, "--", spec},
+			{"ls-files", "--others", "--exclude-standard", "-z", "--", spec},
+		} {
+			out, err := git(root, args...)
+			if err != nil {
+				return c, err
+			}
+			for _, p := range strings.Split(out, "\x00") {
+				if p != "" && !seen[p] {
+					seen[p] = true
+					c.Risky = append(c.Risky, p)
+				}
+			}
+		}
+	}
+	sort.Strings(c.Risky)
 	return c, nil
 }
 
-// countLines counts the lines of a regular text file; anything else is zero.
-func countLines(p string) (int, error) {
-	if i, err := os.Lstat(p); err != nil || !i.Mode().IsRegular() {
-		return 0, err
+// newFileLines counts the lines of an untracked file using git; binary files are zero.
+func newFileLines(root, p string) (int, error) {
+	cmd := exec.Command("git", "-C", root, "diff", "--no-index", "--numstat", "--", "/dev/null", p)
+	out, err := cmd.Output()
+	var ee *exec.ExitError
+	if err != nil && !(errors.As(err, &ee) && ee.ExitCode() == 1) { // 1 means the files differ
+		return 0, fmt.Errorf("git diff --no-index %s: %w", p, err)
 	}
-	b, err := os.ReadFile(p)
-	if err != nil || bytes.IndexByte(b, 0) >= 0 {
-		return 0, err
+	f := strings.Fields(string(out))
+	if len(f) < 2 || f[0] == "-" {
+		return 0, nil
 	}
-	n := bytes.Count(b, []byte("\n"))
-	if len(b) > 0 && b[len(b)-1] != '\n' {
-		n++
-	}
-	return n, nil
+	return strconv.Atoi(f[0])
 }
 
 func mergeBase(root, base string) (string, error) {
@@ -135,47 +155,6 @@ func (c Change) Dirs() []string {
 	return dirs
 }
 
-// Risky returns the changed paths that match a risk surface pattern.
-func (c Change) Risky(patterns []string) []string {
-	var out []string
-	for _, p := range c.Paths {
-		for _, pat := range patterns {
-			if Match(pat, p) {
-				out = append(out, p)
-				break
-			}
-		}
-	}
-	return out
-}
-
-// Match reports whether name matches the glob pattern. Both are slash
-// separated; a "**" segment matches any number of directories, including none.
-func Match(pattern, name string) bool {
-	return match(strings.Split(pattern, "/"), strings.Split(name, "/"))
-}
-
-func match(pat, name []string) bool {
-	for len(pat) > 0 {
-		if pat[0] == "**" {
-			for i := 0; i <= len(name); i++ {
-				if match(pat[1:], name[i:]) {
-					return true
-				}
-			}
-			return false
-		}
-		if len(name) == 0 {
-			return false
-		}
-		if ok, err := path.Match(pat[0], name[0]); err != nil || !ok {
-			return false
-		}
-		pat, name = pat[1:], name[1:]
-	}
-	return len(name) == 0
-}
-
 // Report renders the change against the targets, sprawl first, one line per signal.
 func Report(c Change, s settings.Settings) string {
 	var b strings.Builder
@@ -189,7 +168,7 @@ func Report(c Change, s settings.Settings) string {
 	signal("files", len(c.Paths), int(s.Sprawl.TargetFiles), "changed")
 	signal("directories", len(c.Dirs()), int(s.Sprawl.TargetDirs), "touched")
 	signal("lines", c.Lines, int(s.Size.TargetDiffLines), "changed")
-	if risky := c.Risky(s.RiskSurfaces); len(risky) == 0 {
+	if risky := c.Risky; len(risky) == 0 {
 		b.WriteString("risk surfaces: none touched\n")
 	} else {
 		fmt.Fprintf(&b, "risk surfaces: %d touched, go slowly here\n", len(risky))
