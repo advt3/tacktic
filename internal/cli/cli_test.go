@@ -445,3 +445,163 @@ func TestParallelEnrollsKeepEveryEntry(t *testing.T) {
 		t.Fatalf("kept %d of %d entries:\n%s", got, n, r.read(".tacktic/projects.yaml"))
 	}
 }
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func put(t *testing.T, repo, rel, content string) {
+	t.Helper()
+	p := filepath.Join(repo, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkRepo is a repository on main with one committed file.
+func (r *rig) checkRepo() string {
+	d := r.repo("chk")
+	gitIn(r.t, d, "checkout", "-q", "-b", "main")
+	put(r.t, d, "README.md", "hi\n")
+	gitIn(r.t, d, "add", ".")
+	gitIn(r.t, d, "commit", "-q", "-m", "init")
+	r.cwd = d
+	return d
+}
+
+func TestCheckSmallChangeIsWithinTarget(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	put(t, d, "README.md", "hi\nthere\n")
+	out := r.must("check")
+	for _, want := range []string{"files: 1 changed (aim for 8 or fewer): within target", "directories: 1 touched (aim for 3 or fewer): within target", "lines: 1 changed (aim for 500 or fewer): within target", "risk surfaces: none"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "over target") {
+		t.Fatalf("unexpected over target:\n%s", out)
+	}
+}
+
+func TestCheckOverTargetStillExitsZero(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	for i := 0; i < 9; i++ { // 9 files in 4 directories
+		put(t, d, fmt.Sprintf("d%d/f.txt", i%4), fmt.Sprintf("x%d\n", i))
+		put(t, d, fmt.Sprintf("d%d/g%d.txt", i%4, i), "y\n")
+	}
+	put(t, d, "big.txt", strings.Repeat("line\n", 600))
+	out := r.must("check")
+	for _, want := range []string{"files: 14 changed (aim for 8 or fewer): over target", "directories: 5 touched (aim for 3 or fewer): over target", "lines: ", "(aim for 500 or fewer): over target"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestCheckListsRiskPathsOnly(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	put(t, d, "services/api/go.mod", "module x\n")
+	put(t, d, "internal/auth/login.go", "package auth\n")
+	put(t, d, "internal/ok/main.go", "package ok\n")
+	out := r.must("check")
+	if !strings.Contains(out, "  services/api/go.mod") || !strings.Contains(out, "  internal/auth/login.go") || strings.Contains(out, "internal/ok/main.go") {
+		t.Fatalf("risk list wrong:\n%s", out)
+	}
+}
+
+func TestCheckCountsUntrackedStagedAndBinaryFiles(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	put(t, d, "new.txt", "a\nb\nc")           // untracked, 3 lines, no trailing newline
+	put(t, d, "blob.bin", "\x00\x01\x02\n\n") // untracked binary: a file, no lines
+	put(t, d, "staged.txt", "s\n")
+	gitIn(t, d, "add", "staged.txt") // staged: 1 line
+	out := r.must("check")
+	if !strings.Contains(out, "files: 3 changed") || !strings.Contains(out, "lines: 4 changed") {
+		t.Fatalf("counts wrong:\n%s", out)
+	}
+}
+
+func TestCheckBinaryChangeToTrackedFileAddsNoLines(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	put(t, d, "b.bin", "\x00a\n")
+	gitIn(t, d, "add", ".")
+	gitIn(t, d, "commit", "-q", "-m", "bin")
+	put(t, d, "b.bin", "\x00bb\n\x00")
+	if out := r.must("check"); !strings.Contains(out, "files: 1 changed") || !strings.Contains(out, "lines: 0 changed") {
+		t.Fatalf("binary:\n%s", out)
+	}
+}
+
+func TestCheckBaseFlagAndMergeBase(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	gitIn(t, d, "checkout", "-q", "-b", "feature")
+	put(t, d, "a.txt", "a\n")
+	gitIn(t, d, "add", ".")
+	gitIn(t, d, "commit", "-q", "-m", "a")
+	if out := r.must("check"); !strings.Contains(out, "files: 1 changed") { // committed work counts against main
+		t.Fatalf("default base:\n%s", out)
+	}
+	if out := r.must("check", "--base", "HEAD"); !strings.Contains(out, "files: 0 changed") {
+		t.Fatalf("--base HEAD:\n%s", out)
+	}
+}
+
+func TestCheckErrorsExitOne(t *testing.T) {
+	r := newRig(t)
+	r.cwd = t.TempDir()
+	if _, errs, code := r.run("check"); code != 1 || !strings.Contains(errs, "not inside a git repository") {
+		t.Fatalf("outside repo: %d %q", code, errs)
+	}
+	r.checkRepo()
+	if _, errs, code := r.run("check", "--base", "nope"); code != 1 || !strings.Contains(errs, `unknown base "nope"`) {
+		t.Fatalf("unknown base: %d %q", code, errs)
+	}
+}
+
+func TestStatusAndSkillTellAgentToRunCheck(t *testing.T) {
+	r := newRig(t)
+	r.cwd = r.repo("e")
+	r.must("enroll")
+	if out := r.must("status"); !strings.Contains(out, "tacktic check") || !strings.Contains(out, "guidance") {
+		t.Fatalf("status:\n%s", out)
+	}
+	r.must("install")
+	skill := r.read(".tacktic/claude-plugin/plugin/skills/sample/SKILL.md")
+	if !strings.Contains(skill, "Bash(/opt/tacktic bin/tacktic check)") || !strings.Contains(skill, "check` and read the result as guidance") {
+		t.Fatalf("skill:\n%s", skill)
+	}
+}
+
+func TestCheckRiskPatternsMatchLikeGlobs(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	risky := []string{"go.mod", "a/b/go.mod", "auth/x.go", "internal/auth/login.go", "svc/authn.go", "a/my_oauth_client.go", "secrets.yaml", "db/migrations/001.sql", ".github/workflows/ci.yml"}
+	plain := []string{"main.go", "a/go.mod.bak", "x/.github/workflows/ci.yml", "internal/ok/main.go"}
+	for _, p := range append(append([]string{}, risky...), plain...) {
+		put(t, d, p, "x\n")
+	}
+	out := r.must("check")
+	for _, p := range risky {
+		if !strings.Contains(out, "\n  "+p+"\n") {
+			t.Errorf("%s should be listed:\n%s", p, out)
+		}
+	}
+	for _, p := range plain {
+		if strings.Contains(out, "\n  "+p+"\n") {
+			t.Errorf("%s should not be listed:\n%s", p, out)
+		}
+	}
+}

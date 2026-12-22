@@ -15,4 +15,4 @@ jobs:
         with:
           version: 3.x
       - run: test -z "$(gofmt -l .)"
-      - run: task test
+      - run: task test:coverage
