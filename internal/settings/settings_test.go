@@ -43,3 +43,14 @@ func TestStrictLoading(t *testing.T) {
 		}
 	}
 }
+
+func TestGuidanceStatesTheBudgets(t *testing.T) {
+	s := Settings{RiskSurfaces: []string{"a/**", "b"}}
+	s.Sprawl.TargetFiles, s.Sprawl.TargetDirs, s.Size.TargetDiffLines = 7, 3, 250
+	g := s.Guidance()
+	for _, want := range []string{"at most 7 files in at most 3 directories", "about 250 changed lines", "a/**, b"} {
+		if !strings.Contains(g, want) {
+			t.Errorf("guidance lacks %q:\n%s", want, g)
+		}
+	}
+}

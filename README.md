@@ -8,6 +8,7 @@ not a gate: at this stage it has no plan or approval step.
 ```sh
 task build          # build into build/
 task test           # vet and test
+task test:coverage  # test with a coverage gate (total must stay at or above COVERAGE_MIN in Taskfile.yml)
 task install        # build and install the binary
 tacktic install     # register the plugin with Claude Code (user scope)
 cd my-repo
