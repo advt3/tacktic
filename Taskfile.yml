@@ -1,0 +1,29 @@
+version: '3'
+
+vars:
+  # Semver from the git tag (v0.1.0 -> 0.1.0); the build timestamp is UTC build metadata.
+  NUMBER:
+    sh: git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//' | grep . || echo 0.0.0-dev
+  BUILT:
+    sh: date -u +%Y%m%dT%H%MZ
+  LDFLAGS: -X github.com/advt3/tacktic/internal/version.Number={{.NUMBER}} -X github.com/advt3/tacktic/internal/version.Built={{.BUILT}}
+
+env:
+  CGO_ENABLED: '0'
+
+tasks:
+  build:
+    desc: Build the binary into build/
+    cmds:
+      - go build -ldflags "{{.LDFLAGS}}" -o build/tacktic ./cmd/tacktic
+
+  install:
+    desc: Install the binary with go install
+    cmds:
+      - go install -ldflags "{{.LDFLAGS}}" ./cmd/tacktic
+
+  test:
+    desc: Vet and test, with the version set
+    cmds:
+      - go vet ./...
+      - go test -ldflags "{{.LDFLAGS}}" ./...
