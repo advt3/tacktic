@@ -32,6 +32,11 @@ tasks:
       - go vet ./...
       - go test -ldflags "{{.LDFLAGS}}" ./...
 
+  docs:
+    desc: Rebuild docs/usage.md from the command help
+    cmds:
+      - go test ./internal/cli -run TestUsageDocIsCurrent -update
+
   test:coverage:
     desc: Test with coverage and fail when the total is below COVERAGE_MIN
     cmds:

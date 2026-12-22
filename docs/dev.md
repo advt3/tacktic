@@ -9,7 +9,12 @@ task build          # build into build/
 task test           # vet and test
 task test:coverage  # test with a coverage gate (COVERAGE_MIN in Taskfile.yml)
 task install        # build and install the binary with go install
+task docs           # rebuild docs/usage.md from the command help
 ```
+
+`docs/usage.md` is built from the `help` tags and `Help()` methods in
+`internal/cli/cli.go`. Change those, then run `task docs`. A test fails when the
+file is stale.
 
 CI runs `gofmt -l .` and `task test:coverage` on every push to `main` and every
 pull request. Run both before you open one.

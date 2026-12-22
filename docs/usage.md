@@ -1,35 +1,49 @@
 # Usage
 
-## Commands
+<!-- Built by `task docs` from the command help in internal/cli/cli.go. Edit that file, not this one. -->
 
-```sh
-tacktic install     # register the plugin with Claude Code (user scope)
-tacktic enroll      # turn Tacktic on for this repository
-tacktic status      # say whether Tacktic is on here (the sample skill runs this)
-tacktic check       # compare the current change with the targets (--base <ref>)
-tacktic settings    # print the built-in defaults
-tacktic unenroll    # turn it off for this repository
-tacktic uninstall   # remove the plugin
-tacktic version     # print the version
-```
+Steers coding agents through budget and risk management.
 
-## Defaults
+## tacktic install
 
-`tacktic settings` prints them, sprawl first: `target_files` and `target_dirs`,
-then `target_diff_lines`, then the risk surfaces (glob patterns for auth, secrets,
-migrations, CI and dependency files). All are targets the agent aims for, never a
-hard stop. In an enrolled repository the `tacktic:sample` skill passes them to the
-agent and asks it to run `tacktic check` when it finishes; elsewhere it says
-Tacktic is off.
+Register the Tacktic plugin with Claude Code for your user.
 
-## Check
+Records the install in ~/.tacktic/install.yaml.
 
-`tacktic check` reports the change (staged, unstaged and untracked) against the
-targets: files, then directories, then lines, then the risk surfaces it touches.
-It exits 0 even when over target, and 1 only on errors such as not a git
-repository or an unknown base.
+## tacktic uninstall
 
-## State
+Remove Tacktic's plugin files and registration.
 
-Tacktic keeps `~/.tacktic/projects.yaml` and `~/.tacktic/install.yaml`, both
-schema-versioned. It never writes anything into a repository.
+## tacktic enroll
+
+Turn Tacktic on for the current git repository.
+
+Records the repository in ~/.tacktic/projects.yaml. Tacktic never writes anything into a repository.
+
+## tacktic unenroll
+
+Turn Tacktic off for the current git repository.
+
+## tacktic settings
+
+Print the built-in defaults, sprawl first.
+
+Prints target_files and target_dirs, then target_diff_lines, then the risk surfaces (glob patterns for auth, secrets, migrations, CI and dependency files). All are targets the agent aims for, never a hard stop.
+
+## tacktic status
+
+Say whether Tacktic is on here. Used by the sample skill.
+
+In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. Elsewhere it says Tacktic is off.
+
+## tacktic check
+
+Compare the current change with the targets. Guidance only.
+
+Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Exits 0 even when over target, and 1 only on errors such as not a git repository or an unknown base.
+
+- `--base`: Compare with the merge-base of HEAD and this ref instead of the default branch.
+
+## tacktic version
+
+Print the version.
