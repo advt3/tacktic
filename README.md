@@ -13,6 +13,7 @@ tacktic install     # register the plugin with Claude Code (user scope)
 cd my-repo
 tacktic enroll      # turn Tacktic on for this repository
 tacktic status      # say whether Tacktic is on here (the sample skill runs this)
+tacktic check       # compare the current change with the targets (--base <ref>)
 tacktic settings    # print the built-in defaults
 tacktic unenroll    # turn it off
 tacktic uninstall   # remove the plugin
@@ -25,7 +26,13 @@ tacktic version     # print the version
 then `target_diff_lines`, then the risk surfaces (glob patterns for auth, secrets,
 migrations, CI and dependency files). All are targets the agent aims for, never a
 hard stop. In an enrolled repository the `tacktic:sample` skill passes them to the
-agent; elsewhere it says Tacktic is off.
+agent and asks it to run `tacktic check` when it finishes; elsewhere it says
+Tacktic is off.
+
+`tacktic check` reports the change (staged, unstaged and untracked) against the
+targets: files, then directories, then lines, then the risk surfaces it touches.
+It is guidance: it exits 0 even when over target, and 1 only on errors such as
+not a git repository or an unknown base.
 
 ## State
 
@@ -40,7 +47,6 @@ There are no tags yet, so a build shows `0.0.0-dev+<timestamp>`.
 ## Not built yet
 
 - User and project overrides
-- A diff check against the targets
 - A test of the skill in a real Claude Code session
 - Plan approval for mid and high risk work
 - Hooks

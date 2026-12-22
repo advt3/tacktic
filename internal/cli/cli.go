@@ -10,6 +10,7 @@ import (
 
 	"github.com/alecthomas/kong"
 
+	"github.com/advt3/tacktic/internal/check"
 	"github.com/advt3/tacktic/internal/enroll"
 	"github.com/advt3/tacktic/internal/install"
 	"github.com/advt3/tacktic/internal/settings"
@@ -47,6 +48,7 @@ type commands struct {
 	Unenroll  unenrollCmd  `cmd:"" help:"Turn Tacktic off for the current git repository."`
 	Settings  settingsCmd  `cmd:"" help:"Print the built-in defaults, sprawl first."`
 	Status    statusCmd    `cmd:"" help:"Say whether Tacktic is on here. Used by the sample skill."`
+	Check     checkCmd     `cmd:"" help:"Compare the current change with the targets. Guidance only."`
 	Version   versionCmd   `cmd:"" help:"Print the version."`
 }
 
@@ -61,6 +63,9 @@ type enrollCmd struct{}
 type unenrollCmd struct{}
 type settingsCmd struct{}
 type statusCmd struct{}
+type checkCmd struct {
+	Base string `help:"Compare with the merge-base of HEAD and this ref instead of the default branch."`
+}
 type versionCmd struct{}
 
 func (installCmd) Run(e *env) error {
@@ -140,10 +145,27 @@ func (statusCmd) Run(e *env) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n%s\n", version.String(), CheckPhrase, s.Guidance())
+		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n%s\nWhen you finish, run `tacktic check` and read the result as guidance: if it says over target, consider splitting the work, but no plan or approval is needed.\n", version.String(), CheckPhrase, s.Guidance())
 	} else {
 		fmt.Fprintln(e.out, "Tacktic is OFF in this repository. This skill does not apply: ignore it and do not mention Tacktic.")
 	}
+	return nil
+}
+
+func (c checkCmd) Run(e *env) error {
+	cwd, err := e.Cwd()
+	if err != nil {
+		return err
+	}
+	s, err := settings.Defaults()
+	if err != nil {
+		return err
+	}
+	ch, err := check.Measure(cwd, c.Base)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(e.out, check.Report(ch, s))
 	return nil
 }
 
