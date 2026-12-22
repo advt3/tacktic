@@ -178,7 +178,7 @@ func TestStatusOnlyOnInEnrolledRepo(t *testing.T) {
 	if out := r.must("status"); !strings.Contains(out, "ON") || !strings.Contains(out, CheckPhrase) {
 		t.Fatalf("enrolled subdir: %s", out)
 	}
-	for _, want := range []string{"8 files", "3 directories", "500 changed lines", "auth", "secrets", "migrations", "CI", "dependency files"} {
+	for _, want := range []string{"8 files", "3 directories", "500 changed lines", "auth", "secrets", "migrations", "CI", "dependency files", "not limits", "no plan", "glob patterns"} {
 		if !strings.Contains(r.must("status"), want) {
 			t.Fatalf("enrolled status lacks %q", want)
 		}

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/advt3/tacktic/internal/home"
 )
 
@@ -17,13 +19,28 @@ var defaultsYAML []byte
 type Settings struct {
 	Schema int `yaml:"schema"`
 	Sprawl struct {
-		TargetFiles int `yaml:"target_files"`
-		TargetDirs  int `yaml:"target_dirs"`
+		TargetFiles target `yaml:"target_files"`
+		TargetDirs  target `yaml:"target_dirs"`
 	} `yaml:"sprawl"`
 	Size struct {
-		TargetDiffLines int `yaml:"target_diff_lines"`
+		TargetDiffLines target `yaml:"target_diff_lines"`
 	} `yaml:"size"`
 	RiskSurfaces []string `yaml:"risk_surfaces"`
+}
+
+// target is a whole number; a fractional value is a type error, not truncated.
+type target int
+
+func (t *target) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.ScalarNode || n.Tag != "!!int" {
+		return &yaml.TypeError{Errors: []string{fmt.Sprintf("line %d: cannot unmarshal %s `%s` into int", n.Line, n.Tag, n.Value)}}
+	}
+	var i int
+	if err := n.Decode(&i); err != nil {
+		return err
+	}
+	*t = target(i)
+	return nil
 }
 
 // Defaults returns the embedded defaults, or an error naming the bad key.
@@ -37,8 +54,16 @@ func parse(name string, b []byte) (Settings, error) {
 	if s.Schema < 1 {
 		return s, fmt.Errorf("%s: schema is missing", name)
 	}
-	if s.Sprawl.TargetFiles < 1 || s.Sprawl.TargetDirs < 1 || s.Size.TargetDiffLines < 1 {
-		return s, fmt.Errorf("%s: sprawl.target_files, sprawl.target_dirs and size.target_diff_lines must be at least 1", name)
+	for _, c := range []struct {
+		key string
+		v   target
+	}{{"sprawl.target_files", s.Sprawl.TargetFiles}, {"sprawl.target_dirs", s.Sprawl.TargetDirs}, {"size.target_diff_lines", s.Size.TargetDiffLines}} {
+		if c.v < 1 {
+			return s, fmt.Errorf("%s: %s is missing or below 1", name, c.key)
+		}
+	}
+	if len(s.RiskSurfaces) == 0 {
+		return s, fmt.Errorf("%s: risk_surfaces is missing or empty", name)
 	}
 	return s, nil
 }
@@ -50,6 +75,7 @@ func (s Settings) Lines() []string {
 		fmt.Sprintf("sprawl.target_dirs: %d", s.Sprawl.TargetDirs),
 		fmt.Sprintf("size.target_diff_lines: %d", s.Size.TargetDiffLines),
 		"risk_surfaces: " + strings.Join(s.RiskSurfaces, ", "),
+		"(risk_surfaces are glob patterns, ** matches any depth)",
 	}
 }
 
@@ -58,6 +84,6 @@ func (s Settings) Guidance() string {
 	return fmt.Sprintf(`Budgets are targets to aim for, not limits: going over needs no plan and no approval.
 Sprawl comes first: aim to change at most %d files in at most %d directories. Prefer one place and one purpose per increment, and split the work when it grows beyond that.
 Size comes second: aim for about %d changed lines.
-Go slowly on risk surfaces (auth, secrets, migrations, CI, dependency files); paths like: %s.`,
+Go slowly on risk surfaces (auth, secrets, migrations, CI, dependency files); paths like: %s (glob patterns, ** matches any depth).`,
 		s.Sprawl.TargetFiles, s.Sprawl.TargetDirs, s.Size.TargetDiffLines, strings.Join(s.RiskSurfaces, ", "))
 }

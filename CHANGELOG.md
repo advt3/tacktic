@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `tacktic settings` prints built-in guidance defaults, sprawl first (files, directories), then size, then risk surfaces. In enrolled repositories the sample skill passes them to the agent. All are targets, not limits. Loading is strict: unknown keys, wrong types or a newer schema fail.
+- `tacktic settings` prints built-in guidance defaults, sprawl first (files, directories), then size, then risk surfaces. In enrolled repositories the sample skill passes them to the agent. All are targets, not limits. Loading is strict: unknown keys, wrong types (the error names the key), fractional numbers, a missing risk list or a newer schema fail.
 
 ## 0.1.0
 

@@ -7,8 +7,14 @@ size:
   target_diff_lines: 500
 risk_surfaces:
   - "**/auth/**"
+  - "**/auth*"
+  - "**/*oauth*"
   - "**/*secret*"
   - "**/migrations/**"
   - ".github/workflows/**"
-  - "go.mod"
-  - "package.json"
+  - "**/go.mod"
+  - "**/go.sum"
+  - "**/package.json"
+  - "**/package-lock.json"
+  - "**/yarn.lock"
+  - "**/pnpm-lock.yaml"

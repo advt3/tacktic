@@ -1,6 +1,6 @@
 ---
 name: sample
-description: Tacktic sample skill. Gives budget and risk guidance (sprawl, size, risk surfaces) in enrolled repositories, and answers the Tacktic check phrase.
+description: Tacktic sample skill. Use when starting work that changes code in a repository. Gives budget and risk guidance (sprawl, size, risk surfaces) in enrolled repositories, and answers the Tacktic check phrase.
 version: {{VERSION}}
 allowed-tools: Bash({{BIN_RAW}} status)
 ---

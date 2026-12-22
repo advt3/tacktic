@@ -10,6 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"gopkg.in/yaml.v3"
@@ -68,9 +71,70 @@ func Decode(name string, b []byte, doc any) error {
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(doc); err != nil {
+		var te *yaml.TypeError
+		if errors.As(err, &te) {
+			return fmt.Errorf("%s is invalid: %s", name, keyedErrors(b, te))
+		}
 		return fmt.Errorf("%s is invalid: %w", name, err)
 	}
 	return nil
+}
+
+var typeErr = regexp.MustCompile("^line (\\d+): cannot unmarshal (!!\\w+) `(.*)` into (.*)$")
+
+// keyedErrors rewrites yaml type errors to name the key path instead of a line
+// and a Go type. An error it cannot place keeps its original text.
+func keyedErrors(b []byte, te *yaml.TypeError) string {
+	var root yaml.Node
+	_ = yaml.Unmarshal(b, &root)
+	var out []string
+	for _, e := range te.Errors {
+		m := typeErr.FindStringSubmatch(e)
+		if m == nil || len(root.Content) == 0 {
+			out = append(out, e)
+			continue
+		}
+		line, _ := strconv.Atoi(m[1])
+		key, ok := keyAtLine(root.Content[0], line, "")
+		if !ok {
+			out = append(out, e)
+			continue
+		}
+		want := "a mapping"
+		switch t := m[4]; {
+		case strings.HasPrefix(t, "int"), strings.HasPrefix(t, "uint"):
+			want = "an integer"
+		case t == "string":
+			want = "text"
+		case t == "bool":
+			want = "true or false"
+		case strings.HasPrefix(t, "[]"):
+			want = "a list"
+		}
+		got := m[3]
+		if m[2] == "!!str" {
+			got = strconv.Quote(got)
+		}
+		out = append(out, fmt.Sprintf("%s must be %s, got %s", key, want, got))
+	}
+	return strings.Join(out, "; ")
+}
+
+// keyAtLine finds the dotted key whose value starts on the given line.
+func keyAtLine(n *yaml.Node, line int, prefix string) (string, bool) {
+	if n.Kind != yaml.MappingNode {
+		return "", false
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if v.Line == line && v.Kind != yaml.MappingNode {
+			return prefix + k.Value, true
+		}
+		if key, ok := keyAtLine(v, line, prefix+k.Value+"."); ok {
+			return key, true
+		}
+	}
+	return "", false
 }
 
 // Save writes doc as YAML atomically (temp file in the same directory, then rename).
