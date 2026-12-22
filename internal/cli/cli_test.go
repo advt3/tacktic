@@ -632,3 +632,56 @@ func TestUpdatePacksSkillsFromTheSource(t *testing.T) {
 		t.Fatalf("packed skill: %v %s", err, b)
 	}
 }
+
+func TestBareTackticPrintsUsageAndExitsZero(t *testing.T) {
+	r := newRig(t)
+	out, errs, code := r.run()
+	helpOut, _, helpCode := r.run("--help")
+	if code != 0 || helpCode != 0 || errs != "" {
+		t.Fatalf("bare: code %d, help code %d, stderr %q", code, helpCode, errs)
+	}
+	if out != helpOut || !strings.Contains(out, "Usage: tacktic") {
+		t.Fatalf("bare output differs from --help:\n%s", out)
+	}
+}
+
+func TestUnknownCommandKeepsItsError(t *testing.T) {
+	r := newRig(t)
+	if _, errs, code := r.run("nope"); code != 2 || !strings.Contains(errs, "unexpected argument nope") {
+		t.Fatalf("unknown command: %d %q", code, errs)
+	}
+}
+
+func TestCompletionPrintsScriptPerShell(t *testing.T) {
+	r := newRig(t)
+	for shell, want := range map[string]string{
+		"bash": "complete -C tacktic tacktic",
+		"zsh":  "bashcompinit",
+		"fish": "complete -f -c tacktic",
+	} {
+		if out := r.must("completion", shell); !strings.Contains(out, want) {
+			t.Fatalf("%s script lacks %q:\n%s", shell, want, out)
+		}
+	}
+	if _, errs, code := r.run("completion", "powershell"); code != 2 || errs == "" {
+		t.Fatalf("unknown shell: %d %q", code, errs)
+	}
+	if _, errs, code := r.run("completion"); code != 2 || errs == "" {
+		t.Fatalf("missing shell: %d %q", code, errs)
+	}
+}
+
+func TestCompletionAnswersShellRequests(t *testing.T) {
+	r := newRig(t)
+	t.Setenv("COMP_LINE", "tacktic en")
+	t.Setenv("COMP_POINT", "10")
+	out, _, code := r.run()
+	if code != 0 || !strings.Contains(out, "enroll") || strings.Contains(out, "install") {
+		t.Fatalf("completion: %d %q", code, out)
+	}
+	t.Setenv("COMP_LINE", "tacktic check --b")
+	t.Setenv("COMP_POINT", "17")
+	if out, _, _ := r.run(); !strings.Contains(out, "--base") {
+		t.Fatalf("flag completion: %q", out)
+	}
+}

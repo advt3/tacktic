@@ -50,6 +50,12 @@ Reports the change (staged, unstaged and untracked) against the targets: files, 
 
 - `--base`: Compare with the merge-base of HEAD and this ref instead of the default branch.
 
+## tacktic completion
+
+Print the shell completion script for bash, zsh or fish.
+
+Prints a script that completes tacktic commands and flags. The script calls tacktic itself, so completions always match the installed version. Enable it for new shells: bash, add `source <(tacktic completion bash)` to ~/.bashrc; zsh, add `source <(tacktic completion zsh)` to ~/.zshrc; fish, run `tacktic completion fish > ~/.config/fish/completions/tacktic.fish`.
+
 ## tacktic version
 
 Print the version.

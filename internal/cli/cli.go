@@ -43,15 +43,16 @@ func defaultDeps() Deps {
 }
 
 type commands struct {
-	Install   installCmd   `cmd:"" help:"Register the Tacktic plugin with Claude Code for your user."`
-	Update    updateCmd    `cmd:"" help:"Pack your own skills into the Tacktic plugin."`
-	Uninstall uninstallCmd `cmd:"" help:"Remove Tacktic's plugin files and registration."`
-	Enroll    enrollCmd    `cmd:"" help:"Turn Tacktic on for the current git repository."`
-	Unenroll  unenrollCmd  `cmd:"" help:"Turn Tacktic off for the current git repository."`
-	Settings  settingsCmd  `cmd:"" help:"Print the built-in defaults, sprawl first."`
-	Status    statusCmd    `cmd:"" help:"Say whether Tacktic is on here. Used by the sample skill."`
-	Check     checkCmd     `cmd:"" help:"Compare the current change with the targets. Guidance only."`
-	Version   versionCmd   `cmd:"" help:"Print the version."`
+	Install    installCmd    `cmd:"" help:"Register the Tacktic plugin with Claude Code for your user."`
+	Update     updateCmd     `cmd:"" help:"Pack your own skills into the Tacktic plugin."`
+	Uninstall  uninstallCmd  `cmd:"" help:"Remove Tacktic's plugin files and registration."`
+	Enroll     enrollCmd     `cmd:"" help:"Turn Tacktic on for the current git repository."`
+	Unenroll   unenrollCmd   `cmd:"" help:"Turn Tacktic off for the current git repository."`
+	Settings   settingsCmd   `cmd:"" help:"Print the built-in defaults, sprawl first."`
+	Status     statusCmd     `cmd:"" help:"Say whether Tacktic is on here. Used by the sample skill."`
+	Check      checkCmd      `cmd:"" help:"Compare the current change with the targets. Guidance only."`
+	Completion completionCmd `cmd:"" help:"Print the shell completion script for bash, zsh or fish."`
+	Version    versionCmd    `cmd:"" help:"Print the version."`
 }
 
 type env struct {
@@ -246,6 +247,10 @@ func RunWith(d Deps, args []string, out, errw io.Writer) (code int) {
 	if err != nil {
 		fmt.Fprintln(errw, "tacktic:", err)
 		return 2
+	}
+	complete(k)
+	if len(args) == 0 {
+		args = []string{"--help"} // bare tacktic prints the usage and exits 0
 	}
 	ctx, err := k.Parse(args)
 	if err != nil {
