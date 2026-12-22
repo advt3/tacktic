@@ -32,6 +32,11 @@ tasks:
       - go vet ./...
       - go test -ldflags "{{.LDFLAGS}}" ./...
 
+  docs:
+    desc: Rebuild docs/usage.md from the command help
+    cmds:
+      - go test ./internal/cli -run TestUsageDocIsCurrent -update
+
   test:coverage:
     desc: Test with coverage and fail when the total is below COVERAGE_MIN
     cmds:
@@ -56,8 +61,8 @@ tasks:
           stage=build/release/$name
           mkdir -p "$stage"
           GOOS=$os GOARCH=$arch go build -ldflags "{{.LDFLAGS}}" -o "$stage/tacktic" ./cmd/tacktic
-          cp README.md "$stage/"
-          tar -C "$stage" -czf "build/release/$name.tar.gz" tacktic README.md
+          cp README.md LICENSE "$stage/"
+          tar -C "$stage" -czf "build/release/$name.tar.gz" tacktic README.md LICENSE
           rm -rf "$stage"
         done
         cd build/release && sha256sum *.tar.gz > SHA256SUMS

@@ -1,0 +1,49 @@
+# Usage
+
+<!-- Built by `task docs` from the command help in internal/cli/cli.go. Edit that file, not this one. -->
+
+Steers coding agents through budget and risk management.
+
+## tacktic install
+
+Register the Tacktic plugin with Claude Code for your user.
+
+Records the install in ~/.tacktic/install.yaml.
+
+## tacktic uninstall
+
+Remove Tacktic's plugin files and registration.
+
+## tacktic enroll
+
+Turn Tacktic on for the current git repository.
+
+Records the repository in ~/.tacktic/projects.yaml. Tacktic never writes anything into a repository.
+
+## tacktic unenroll
+
+Turn Tacktic off for the current git repository.
+
+## tacktic settings
+
+Print the built-in defaults, sprawl first.
+
+Prints target_files and target_dirs, then target_diff_lines, then the risk surfaces (glob patterns for auth, secrets, migrations, CI and dependency files). All are targets the agent aims for, never a hard stop.
+
+## tacktic status
+
+Say whether Tacktic is on here. Used by the sample skill.
+
+In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. Elsewhere it says Tacktic is off.
+
+## tacktic check
+
+Compare the current change with the targets. Guidance only.
+
+Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Exits 0 even when over target, and 1 only on errors such as not a git repository or an unknown base.
+
+- `--base`: Compare with the merge-base of HEAD and this ref instead of the default branch.
+
+## tacktic version
+
+Print the version.

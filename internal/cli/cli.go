@@ -68,6 +68,28 @@ type checkCmd struct {
 }
 type versionCmd struct{}
 
+// Detailed help, shown by --help and in docs/usage.md (task docs).
+
+func (installCmd) Help() string {
+	return "Records the install in ~/.tacktic/install.yaml."
+}
+
+func (enrollCmd) Help() string {
+	return "Records the repository in ~/.tacktic/projects.yaml. Tacktic never writes anything into a repository."
+}
+
+func (settingsCmd) Help() string {
+	return "Prints target_files and target_dirs, then target_diff_lines, then the risk surfaces (glob patterns for auth, secrets, migrations, CI and dependency files). All are targets the agent aims for, never a hard stop."
+}
+
+func (statusCmd) Help() string {
+	return "In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. Elsewhere it says Tacktic is off."
+}
+
+func (checkCmd) Help() string {
+	return "Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Exits 0 even when over target, and 1 only on errors such as not a git repository or an unknown base."
+}
+
 func (installCmd) Run(e *env) error {
 	bin, err := e.Bin()
 	if err != nil {
@@ -193,12 +215,7 @@ func RunWith(d Deps, args []string, out, errw io.Writer) (code int) {
 		}
 	}()
 	var c commands
-	k, err := kong.New(&c,
-		kong.Name("tacktic"),
-		kong.Description("Steers coding agents through budget and risk management."),
-		kong.Writers(out, errw),
-		kong.Exit(func(n int) { panic(exitSignal(n)) }),
-	)
+	k, err := parser(&c, out, errw)
 	if err != nil {
 		fmt.Fprintln(errw, "tacktic:", err)
 		return 2
@@ -213,4 +230,13 @@ func RunWith(d Deps, args []string, out, errw io.Writer) (code int) {
 		return 1
 	}
 	return 0
+}
+
+func parser(c *commands, out, errw io.Writer) (*kong.Kong, error) {
+	return kong.New(c,
+		kong.Name("tacktic"),
+		kong.Description("Steers coding agents through budget and risk management."),
+		kong.Writers(out, errw),
+		kong.Exit(func(n int) { panic(exitSignal(n)) }),
+	)
 }
