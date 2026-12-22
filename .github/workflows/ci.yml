@@ -7,11 +7,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          # This repository uses SHA-256 object ids; fetching the PR merge commit by id fails.
-          ref: ${{ github.head_ref || github.ref }}
-          fetch-depth: 0
+      # actions/checkout does not support this repository's SHA-256 object ids.
+      - name: Check out the branch
+        env:
+          TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
+          git fetch -q --tags origin "$BRANCH"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
