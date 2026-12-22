@@ -6,11 +6,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/alecthomas/kong"
 
 	"github.com/advt3/tacktic/internal/enroll"
 	"github.com/advt3/tacktic/internal/install"
+	"github.com/advt3/tacktic/internal/settings"
 	"github.com/advt3/tacktic/internal/version"
 )
 
@@ -43,6 +45,7 @@ type commands struct {
 	Uninstall uninstallCmd `cmd:"" help:"Remove Tacktic's plugin files and registration."`
 	Enroll    enrollCmd    `cmd:"" help:"Turn Tacktic on for the current git repository."`
 	Unenroll  unenrollCmd  `cmd:"" help:"Turn Tacktic off for the current git repository."`
+	Settings  settingsCmd  `cmd:"" help:"Print the built-in defaults, sprawl first."`
 	Status    statusCmd    `cmd:"" help:"Say whether Tacktic is on here. Used by the sample skill."`
 	Version   versionCmd   `cmd:"" help:"Print the version."`
 }
@@ -56,6 +59,7 @@ type installCmd struct{}
 type uninstallCmd struct{}
 type enrollCmd struct{}
 type unenrollCmd struct{}
+type settingsCmd struct{}
 type statusCmd struct{}
 type versionCmd struct{}
 
@@ -113,6 +117,15 @@ func (unenrollCmd) Run(e *env) error {
 	return nil
 }
 
+func (settingsCmd) Run(e *env) error {
+	s, err := settings.Defaults()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(e.out, "schema: %d\n%s\n", s.Schema, strings.Join(s.Lines(), "\n"))
+	return nil
+}
+
 func (statusCmd) Run(e *env) error {
 	cwd, err := e.Cwd()
 	if err != nil {
@@ -123,7 +136,11 @@ func (statusCmd) Run(e *env) error {
 		return err
 	}
 	if on {
-		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n", version.String(), CheckPhrase)
+		s, err := settings.Defaults()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n%s\n", version.String(), CheckPhrase, s.Guidance())
 	} else {
 		fmt.Fprintln(e.out, "Tacktic is OFF in this repository. This skill does not apply: ignore it and do not mention Tacktic.")
 	}
