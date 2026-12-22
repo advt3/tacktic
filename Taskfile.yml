@@ -1,6 +1,8 @@
 version: '3'
 
 vars:
+  # Lowest total statement coverage (whole percent) that task test:coverage accepts.
+  COVERAGE_MIN: 79
   # Semver from the git tag (v0.1.0 -> 0.1.0); the build timestamp is UTC build metadata.
   NUMBER:
     sh: git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//' | grep . || echo 0.0.0-dev
@@ -27,3 +29,14 @@ tasks:
     cmds:
       - go vet ./...
       - go test -ldflags "{{.LDFLAGS}}" ./...
+
+  test:coverage:
+    desc: Test with coverage and fail when the total is below COVERAGE_MIN
+    cmds:
+      - go vet ./...
+      - mkdir -p build
+      - go test -ldflags "{{.LDFLAGS}}" -coverprofile=build/coverage.out ./...
+      - |
+        total=$(go tool cover -func=build/coverage.out | awk '/^total:/ {sub(/%/, "", $3); print $3}')
+        echo "total coverage: ${total}% (minimum {{.COVERAGE_MIN}}%)"
+        awk -v t="$total" -v m={{.COVERAGE_MIN}} 'BEGIN { exit !(t+0 >= m) }' || { echo "coverage ${total}% is below the minimum {{.COVERAGE_MIN}}%" >&2; exit 1; }
