@@ -18,6 +18,7 @@ tar -xzf tacktic_<version>_<os>_<arch>.tar.gz
 mv tacktic ~/.local/bin/                   # any directory on your PATH
 tacktic install                            # register the plugin with Claude Code
 cd my-repo
+tacktic update                             # pack your own skills (skills_source in ~/.tacktic/settings.yaml)
 tacktic enroll                             # turn Tacktic on for this repository
 tacktic check                              # compare the current change with the targets
 ```

@@ -14,6 +14,7 @@ import (
 	"github.com/advt3/tacktic/internal/enroll"
 	"github.com/advt3/tacktic/internal/install"
 	"github.com/advt3/tacktic/internal/settings"
+	"github.com/advt3/tacktic/internal/skills"
 	"github.com/advt3/tacktic/internal/version"
 )
 
@@ -43,6 +44,7 @@ func defaultDeps() Deps {
 
 type commands struct {
 	Install   installCmd   `cmd:"" help:"Register the Tacktic plugin with Claude Code for your user."`
+	Update    updateCmd    `cmd:"" help:"Pack your own skills into the Tacktic plugin."`
 	Uninstall uninstallCmd `cmd:"" help:"Remove Tacktic's plugin files and registration."`
 	Enroll    enrollCmd    `cmd:"" help:"Turn Tacktic on for the current git repository."`
 	Unenroll  unenrollCmd  `cmd:"" help:"Turn Tacktic off for the current git repository."`
@@ -58,6 +60,7 @@ type env struct {
 }
 
 type installCmd struct{}
+type updateCmd struct{}
 type uninstallCmd struct{}
 type enrollCmd struct{}
 type unenrollCmd struct{}
@@ -72,6 +75,10 @@ type versionCmd struct{}
 
 func (installCmd) Help() string {
 	return "Records the install in ~/.tacktic/install.yaml."
+}
+
+func (updateCmd) Help() string {
+	return "Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result."
 }
 
 func (enrollCmd) Help() string {
@@ -99,6 +106,26 @@ func (installCmd) Run(e *env) error {
 		return err
 	}
 	fmt.Fprintf(e.out, "installed tacktic %s\n", version.String())
+	return nil
+}
+
+func (updateCmd) Run(e *env) error {
+	src, err := settings.SkillsSource()
+	if err != nil {
+		return err
+	}
+	bin, err := e.Bin()
+	if err != nil {
+		return err
+	}
+	p, err := skills.Pack(src, bin)
+	if err != nil {
+		return err
+	}
+	if err := install.UpdateSkills(src, p.Names, p.Files); err != nil {
+		return err
+	}
+	fmt.Fprintf(e.out, "packed %d skills from %s: %s\n", len(p.Names), src, strings.Join(p.Names, ", "))
 	return nil
 }
 
