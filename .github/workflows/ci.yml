@@ -7,20 +7,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      # actions/checkout does not support this repository's SHA-256 object ids.
-      - name: Check out the branch
-        env:
-          TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
-          git fetch -q --tags origin "$BRANCH"
-          git checkout -q FETCH_HEAD
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: arduino/setup-task@v2
+      - uses: arduino/setup-task@v3
         with:
           version: 3.x
       - run: test -z "$(gofmt -l .)"
