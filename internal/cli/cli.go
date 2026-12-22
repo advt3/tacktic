@@ -1,0 +1,177 @@
+// Package cli defines the tacktic command line.
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/alecthomas/kong"
+
+	"github.com/advt3/tacktic/internal/enroll"
+	"github.com/advt3/tacktic/internal/install"
+	"github.com/advt3/tacktic/internal/version"
+)
+
+// CheckPhrase is what the sample skill makes Claude say in an enrolled repository.
+const CheckPhrase = "PELICAN-7"
+
+// Deps are the parts of the outside world commands use; tests replace them.
+type Deps struct {
+	Claude install.Claude
+	Bin    func() (string, error) // absolute path of this binary
+	Cwd    func() (string, error)
+}
+
+func defaultDeps() Deps {
+	return Deps{
+		Claude: install.ExecClaude{},
+		Cwd:    os.Getwd,
+		Bin: func() (string, error) {
+			p, err := os.Executable()
+			if err != nil {
+				return "", err
+			}
+			return filepath.EvalSymlinks(p)
+		},
+	}
+}
+
+type commands struct {
+	Install   installCmd   `cmd:"" help:"Register the Tacktic plugin with Claude Code for your user."`
+	Uninstall uninstallCmd `cmd:"" help:"Remove Tacktic's plugin files and registration."`
+	Enroll    enrollCmd    `cmd:"" help:"Turn Tacktic on for the current git repository."`
+	Unenroll  unenrollCmd  `cmd:"" help:"Turn Tacktic off for the current git repository."`
+	Status    statusCmd    `cmd:"" help:"Say whether Tacktic is on here. Used by the sample skill."`
+	Version   versionCmd   `cmd:"" help:"Print the version."`
+}
+
+type env struct {
+	Deps
+	out io.Writer
+}
+
+type installCmd struct{}
+type uninstallCmd struct{}
+type enrollCmd struct{}
+type unenrollCmd struct{}
+type statusCmd struct{}
+type versionCmd struct{}
+
+func (installCmd) Run(e *env) error {
+	bin, err := e.Bin()
+	if err != nil {
+		return err
+	}
+	if err := install.Install(e.Claude, version.String(), bin); err != nil {
+		return err
+	}
+	fmt.Fprintf(e.out, "installed tacktic %s\n", version.String())
+	return nil
+}
+
+func (uninstallCmd) Run(e *env) error {
+	if err := install.Uninstall(e.Claude); err != nil {
+		return err
+	}
+	fmt.Fprintln(e.out, "uninstalled tacktic")
+	return nil
+}
+
+func (enrollCmd) Run(e *env) error {
+	cwd, err := e.Cwd()
+	if err != nil {
+		return err
+	}
+	root, changed, err := enroll.Enroll(cwd)
+	if err != nil {
+		return err
+	}
+	if changed {
+		fmt.Fprintf(e.out, "enrolled %s\n", root)
+	} else {
+		fmt.Fprintf(e.out, "already enrolled: %s\n", root)
+	}
+	return nil
+}
+
+func (unenrollCmd) Run(e *env) error {
+	cwd, err := e.Cwd()
+	if err != nil {
+		return err
+	}
+	root, changed, err := enroll.Unenroll(cwd)
+	if err != nil {
+		return err
+	}
+	if changed {
+		fmt.Fprintf(e.out, "unenrolled %s\n", root)
+	} else {
+		fmt.Fprintf(e.out, "was not enrolled: %s\n", root)
+	}
+	return nil
+}
+
+func (statusCmd) Run(e *env) error {
+	cwd, err := e.Cwd()
+	if err != nil {
+		return err
+	}
+	on, err := enroll.Enrolled(cwd)
+	if err != nil {
+		return err
+	}
+	if on {
+		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n", version.String(), CheckPhrase)
+	} else {
+		fmt.Fprintln(e.out, "Tacktic is OFF in this repository. This skill does not apply: ignore it and do not mention Tacktic.")
+	}
+	return nil
+}
+
+func (versionCmd) Run(e *env) error {
+	fmt.Fprintln(e.out, version.String())
+	return nil
+}
+
+type exitSignal int
+
+// Run executes the command line and returns the exit code.
+func Run(args []string, out, errw io.Writer) int {
+	return RunWith(defaultDeps(), args, out, errw)
+}
+
+// RunWith is Run with replaceable dependencies.
+func RunWith(d Deps, args []string, out, errw io.Writer) (code int) {
+	defer func() {
+		if r := recover(); r != nil {
+			s, ok := r.(exitSignal)
+			if !ok {
+				panic(r)
+			}
+			code = int(s)
+		}
+	}()
+	var c commands
+	k, err := kong.New(&c,
+		kong.Name("tacktic"),
+		kong.Description("Steers coding agents through budget and risk management."),
+		kong.Writers(out, errw),
+		kong.Exit(func(n int) { panic(exitSignal(n)) }),
+	)
+	if err != nil {
+		fmt.Fprintln(errw, "tacktic:", err)
+		return 2
+	}
+	ctx, err := k.Parse(args)
+	if err != nil {
+		fmt.Fprintln(errw, "tacktic:", err)
+		return 2
+	}
+	if err := ctx.Run(&env{Deps: d, out: out}); err != nil {
+		fmt.Fprintln(errw, "tacktic:", err)
+		return 1
+	}
+	return 0
+}

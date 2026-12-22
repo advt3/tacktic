@@ -1,0 +1,88 @@
+// Package home locates Tacktic's user-scope files and reads and writes them
+// safely. Tacktic writes only under ~/.tacktic (plus Claude Code's own
+// registration, through the claude CLI), never into a repository.
+package home
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"gopkg.in/yaml.v3"
+)
+
+// SchemaVersion is the schema of every YAML file Tacktic writes.
+const SchemaVersion = 1
+
+// Dir returns ~/.tacktic. HOME decides, so tests can point it at a temp dir.
+func Dir() (string, error) {
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("cannot find the home directory: %w", err)
+	}
+	return filepath.Join(h, ".tacktic"), nil
+}
+
+// Path returns a file or directory under ~/.tacktic.
+func Path(elem ...string) (string, error) {
+	d, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(append([]string{d}, elem...)...), nil
+}
+
+// Load reads a YAML file into doc, which must carry a top-level "schema" key.
+// A missing file is not an error: found is false and doc is untouched.
+// A file with a newer schema than this binary understands is an error.
+func Load(path string, doc any) (found bool, err error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var head struct {
+		Schema int `yaml:"schema"`
+	}
+	if err := yaml.Unmarshal(b, &head); err != nil {
+		return false, fmt.Errorf("%s is not valid YAML: %w", path, err)
+	}
+	if head.Schema > SchemaVersion {
+		return false, fmt.Errorf("%s has schema %d but this tacktic understands up to %d: upgrade tacktic", path, head.Schema, SchemaVersion)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(doc); err != nil {
+		return false, fmt.Errorf("%s is invalid: %w", path, err)
+	}
+	return true, nil
+}
+
+// Save writes doc as YAML atomically (temp file in the same directory, then rename).
+func Save(path string, doc any) error {
+	b, err := yaml.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
