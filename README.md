@@ -5,7 +5,7 @@ agent targets for how big a change should be and which risky files it touches,
 then reports the change against them. It is guidance, not a gate: it never
 blocks the agent.
 
-It works with Claude Code today.
+It works with Claude Code, and with Mistral Vibe when `vibe` is on your PATH.
 
 ## Quickstart
 
@@ -32,6 +32,13 @@ skills_source: ~/path/to/your/skills
 ```
 
 `skills_source` must be an absolute path or start with `~/`. Unknown keys are an error.
+
+With `vibe` on the PATH, `tacktic update` also packs the skills in a plain form
+into `~/.tacktic/vibe-skills` and writes `~/.vibe/config.d/tacktic.toml` (under
+`VIBE_HOME` if set), which adds that folder to Vibe's `skill_paths`. Vibe
+re-reads skills when they change, so later updates need no restart.
+`tacktic uninstall` removes only those two. Vibe asks once before running
+`tacktic status`.
 
 Shell completion for bash, zsh and fish: add `source <(tacktic completion bash)`
 (or `zsh`) to your shell rc file, or for fish run

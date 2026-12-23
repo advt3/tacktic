@@ -23,6 +23,8 @@ import (
 // Every agent's install and update steps go through it.
 type Runner interface {
 	Run(name string, args ...string) error
+	// Has reports whether the agent's CLI is on the PATH.
+	Has(name string) bool
 }
 
 // ErrNotRegistered is returned by a Runner when an uninstall or remove names
@@ -31,6 +33,11 @@ var ErrNotRegistered = errors.New("not registered")
 
 // ExecRunner runs the real binary named by the command.
 type ExecRunner struct{}
+
+func (ExecRunner) Has(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
 
 func (ExecRunner) Run(name string, args ...string) error {
 	path, err := exec.LookPath(name)
@@ -212,6 +219,9 @@ func Uninstall(c Runner) error {
 		return err
 	}
 	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := removeVibe(); err != nil {
 		return err
 	}
 	return os.Remove(p)
