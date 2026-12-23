@@ -5,7 +5,9 @@ agent targets for how big a change should be and which risky files it touches,
 then reports the change against them. It is guidance, not a gate: it never
 blocks the agent.
 
-It works with Claude Code, and with Mistral Vibe when `vibe` is on your PATH.
+It works with Claude Code, and also with Mistral Vibe, Mistral AI's terminal
+coding agent (started with the `vibe` command), for people who use it next to
+Claude Code.
 
 ## Quickstart
 
