@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,8 +21,11 @@ type fakeClaude struct {
 	calls    [][]string
 	failOn   string // fail when the joined args contain this
 	failOnce bool   // clear failOn after it has failed once
+	vibe     bool   // report vibe as on the PATH
 	missing  string // report "already not registered" when the joined args contain this
 }
+
+func (f *fakeClaude) Has(name string) bool { return name == "vibe" && f.vibe }
 
 func (f *fakeClaude) Run(name string, args ...string) error {
 	f.mu.Lock()
@@ -683,5 +687,77 @@ func TestCompletionAnswersShellRequests(t *testing.T) {
 	t.Setenv("COMP_POINT", "17")
 	if out, _, _ := r.run(); !strings.Contains(out, "--base") {
 		t.Fatalf("flag completion: %q", out)
+	}
+}
+
+func vibeRig(t *testing.T, withVibe bool) (*rig, string) {
+	r := newRig(t)
+	r.claude.vibe = withVibe
+	vh := filepath.Join(r.home, "vibehome")
+	t.Setenv("VIBE_HOME", vh)
+	src := filepath.Join(r.home, "skills")
+	os.MkdirAll(filepath.Join(src, "mine"), 0o755)
+	os.WriteFile(filepath.Join(src, "mine", "SKILL.md"), []byte("---\nname: mine\ndescription: Mine.\nallowed-tools: Bash(ls)\n---\nbody\n"), 0o644)
+	os.MkdirAll(filepath.Join(r.home, ".tacktic"), 0o755)
+	os.WriteFile(filepath.Join(r.home, ".tacktic", "settings.yaml"), []byte("schema: 1\nskills_source: "+src+"\n"), 0o644)
+	os.MkdirAll(filepath.Join(vh, "config.d"), 0o755)
+	os.WriteFile(filepath.Join(vh, "config.d", "other.toml"), []byte("x = 1\n"), 0o644)
+	r.must("install")
+	return r, vh
+}
+
+func TestUpdateWithoutVibeWritesNothingForVibe(t *testing.T) {
+	r, vh := vibeRig(t, false)
+	r.must("update")
+	if _, err := os.Stat(filepath.Join(r.home, ".tacktic", "vibe-skills")); err == nil {
+		t.Fatal("vibe-skills written without vibe")
+	}
+	if _, err := os.Stat(filepath.Join(vh, "config.d", "tacktic.toml")); err == nil {
+		t.Fatal("fragment written without vibe")
+	}
+}
+
+func TestUpdatePacksPlainSkillsForVibeAndUninstallRemovesOnlyThose(t *testing.T) {
+	r, vh := vibeRig(t, true)
+	r.must("update")
+	dir := filepath.Join(r.home, ".tacktic", "vibe-skills")
+	b, err := os.ReadFile(filepath.Join(dir, "mine", "SKILL.md"))
+	if err != nil || strings.Contains(string(b), "allowed-tools") || strings.Contains(string(b), "!`") || !strings.Contains(string(b), "status` first") {
+		t.Fatalf("not plain: %v %s", err, b)
+	}
+	frag, _ := os.ReadFile(filepath.Join(vh, "config.d", "tacktic.toml"))
+	if !strings.Contains(string(frag), "skill_paths = ["+strconv.Quote(dir)+"]") || !strings.Contains(string(frag), "schema 1") {
+		t.Fatalf("fragment: %s", frag)
+	}
+	cl, _ := os.ReadFile(filepath.Join(r.home, ".tacktic", "claude-plugin", "plugin", "skills", "mine", "SKILL.md"))
+	if !strings.Contains(string(cl), "allowed-tools") {
+		t.Fatalf("claude flavor changed: %s", cl)
+	}
+	r.must("uninstall")
+	for _, p := range []string{dir, filepath.Join(vh, "config.d", "tacktic.toml")} {
+		if _, err := os.Stat(p); err == nil {
+			t.Fatalf("%s left behind", p)
+		}
+	}
+	if o, _ := os.ReadFile(filepath.Join(vh, "config.d", "other.toml")); string(o) != "x = 1\n" {
+		t.Fatalf("other fragment changed: %q", o)
+	}
+}
+
+func TestVibeUpdateIsUndoneWhenClaudeUpdateFails(t *testing.T) {
+	r, vh := vibeRig(t, true)
+	r.must("update")
+	skill := filepath.Join(r.home, "skills", "mine", "SKILL.md")
+	os.WriteFile(skill, []byte("---\nname: mine\ndescription: Changed.\n---\nbody\n"), 0o644)
+	os.WriteFile(filepath.Join(r.home, ".tacktic", "skills.yaml"), []byte("schema: 1\nbogus: 1\n"), 0o644) // makes the Claude step fail
+	if _, _, code := r.run("update"); code != 1 {
+		t.Fatalf("code %d", code)
+	}
+	b, _ := os.ReadFile(filepath.Join(r.home, ".tacktic", "vibe-skills", "mine", "SKILL.md"))
+	if !strings.Contains(string(b), "description: Mine.") {
+		t.Fatalf("vibe skills not restored: %s", b)
+	}
+	if _, err := os.Stat(filepath.Join(vh, "config.d", "tacktic.toml")); err != nil {
+		t.Fatal("fragment lost")
 	}
 }

@@ -14,6 +14,8 @@ type fake struct {
 	once   bool // fail only the first matching call
 }
 
+func (f *fake) Has(string) bool { return false }
+
 func (f *fake) Run(name string, args ...string) error {
 	if name != "claude" {
 		return errors.New("unexpected agent " + name)
