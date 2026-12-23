@@ -22,10 +22,11 @@ type fakeClaude struct {
 	failOn   string // fail when the joined args contain this
 	failOnce bool   // clear failOn after it has failed once
 	vibe     bool   // report vibe as on the PATH
+	agy      bool   // report agy as on the PATH
 	missing  string // report "already not registered" when the joined args contain this
 }
 
-func (f *fakeClaude) Has(name string) bool { return name == "vibe" && f.vibe }
+func (f *fakeClaude) Has(name string) bool { return name == "vibe" && f.vibe || name == "agy" && f.agy }
 
 func (f *fakeClaude) Run(name string, args ...string) error {
 	f.mu.Lock()
@@ -759,5 +760,69 @@ func TestVibeUpdateIsUndoneWhenClaudeUpdateFails(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(vh, "config.d", "tacktic.toml")); err != nil {
 		t.Fatal("fragment lost")
+	}
+}
+
+func agyRig(t *testing.T, withAgy bool) *rig {
+	r, _ := vibeRig(t, false)
+	r.claude.agy = withAgy
+	return r
+}
+
+// agyCalls returns the recorded commands that are agy's: they name the
+// agy-plugin folder or uninstall the plain name "tacktic".
+func (f *fakeClaude) agyCalls() []string {
+	var out []string
+	for _, c := range f.calls {
+		j := strings.Join(c, " ")
+		if strings.Contains(j, "agy-plugin") || j == "plugin uninstall tacktic" {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+func TestUpdateWithoutAgyWritesNothingForAgy(t *testing.T) {
+	r := agyRig(t, false)
+	r.must("update")
+	if _, err := os.Stat(filepath.Join(r.home, ".tacktic", "agy-plugin")); err == nil {
+		t.Fatal("agy-plugin written without agy")
+	}
+	if len(r.claude.agyCalls()) != 0 {
+		t.Fatalf("agy commands run without agy: %v", r.claude.agyCalls())
+	}
+}
+
+func TestUpdatePacksPlainPluginForAgyAndUninstallRemovesIt(t *testing.T) {
+	r := agyRig(t, true)
+	out, _, _ := r.run("update")
+	if !strings.Contains(out, "Antigravity") {
+		t.Fatalf("output: %q", out)
+	}
+	dir := filepath.Join(r.home, ".tacktic", "agy-plugin")
+	b, err := os.ReadFile(filepath.Join(dir, "skills", "mine", "SKILL.md"))
+	if err != nil || strings.Contains(string(b), "allowed-tools") || !strings.Contains(string(b), "status` first") {
+		t.Fatalf("not plain: %v %s", err, b)
+	}
+	if got := r.claude.agyCalls(); len(got) != 2 || got[0] != "plugin validate "+dir || got[1] != "plugin install "+dir {
+		t.Fatalf("agy calls: %v", got)
+	}
+	r.must("uninstall")
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("agy-plugin left behind")
+	}
+}
+
+func TestAgyUpdateIsUndoneWhenClaudeUpdateFails(t *testing.T) {
+	r := agyRig(t, true)
+	r.must("update")
+	os.WriteFile(filepath.Join(r.home, "skills", "mine", "SKILL.md"), []byte("---\nname: mine\ndescription: Changed.\n---\nbody\n"), 0o644)
+	os.WriteFile(filepath.Join(r.home, ".tacktic", "skills.yaml"), []byte("schema: 1\nbogus: 1\n"), 0o644)
+	if _, _, code := r.run("update"); code != 1 {
+		t.Fatalf("code %d", code)
+	}
+	b, _ := os.ReadFile(filepath.Join(r.home, ".tacktic", "agy-plugin", "skills", "mine", "SKILL.md"))
+	if !strings.Contains(string(b), "description: Mine.") {
+		t.Fatalf("agy plugin not restored: %s", b)
 	}
 }

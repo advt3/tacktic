@@ -47,7 +47,7 @@ func (ExecRunner) Run(name string, args ...string) error {
 	out, err := exec.Command(path, args...).CombinedOutput()
 	if err != nil {
 		removal := len(args) > 2 && (args[1] == "uninstall" || args[1] == "marketplace" && args[2] == "remove")
-		if removal && strings.Contains(string(out), "not found") {
+		if removal && (strings.Contains(string(out), "not found") || strings.Contains(string(out), "not installed")) {
 			return fmt.Errorf("%s %v: %w\n%s", name, args, ErrNotRegistered, out)
 		}
 		return fmt.Errorf("%s %v failed: %w\n%s", name, args, err, out)
@@ -222,6 +222,9 @@ func Uninstall(c Runner) error {
 		return err
 	}
 	if err := removeVibe(); err != nil {
+		return err
+	}
+	if err := removeAgy(c); err != nil {
 		return err
 	}
 	return os.Remove(p)

@@ -6,8 +6,9 @@ then reports the change against them. It is guidance, not a gate: it never
 blocks the agent.
 
 It works with Claude Code, and also with Mistral Vibe, Mistral AI's terminal
-coding agent (started with the `vibe` command), for people who use it next to
-Claude Code.
+coding agent (started with the `vibe` command), and with Antigravity, Google's
+coding agent (started in the terminal with the `agy` command), for people who
+use them next to Claude Code.
 
 ## Quickstart
 
@@ -41,6 +42,15 @@ into `~/.tacktic/vibe-skills` and writes `~/.vibe/config.d/tacktic.toml` (under
 re-reads skills when they change, so later updates need no restart.
 `tacktic uninstall` removes only those two. Vibe asks once before running
 `tacktic status`.
+
+Antigravity is Google's coding agent; you start it in the terminal with `agy`.
+With `agy` on the PATH, `tacktic update` also packs the skills in a plain form
+as a plugin in `~/.tacktic/agy-plugin`, checks it with `agy plugin validate`
+and installs it with `agy plugin install`. Antigravity installs a copy, so
+every `tacktic update` installs it again, and new Antigravity sessions see the
+edited skills. `tacktic uninstall` removes only the `tacktic` plugin. Antigravity's
+own settings and permissions are never edited, and nothing is written into a
+repository. Antigravity asks once before running `tacktic status`.
 
 Shell completion for bash, zsh and fish: add `source <(tacktic completion bash)`
 (or `zsh`) to your shell rc file, or for fish run
