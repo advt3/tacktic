@@ -14,7 +14,7 @@ Records the install in ~/.tacktic/install.yaml.
 
 Pack your own skills into the Tacktic plugin.
 
-Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result.
+Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. skills_source must be an absolute path or start with ~/, for example `schema: 1` then `skills_source: ~/path/to/your/skills`. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result.
 
 ## tacktic uninstall
 
