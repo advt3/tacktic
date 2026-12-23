@@ -79,7 +79,7 @@ func (installCmd) Help() string {
 }
 
 func (updateCmd) Help() string {
-	return "Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. skills_source must be an absolute path or start with ~/, for example `schema: 1` then `skills_source: ~/path/to/your/skills`. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result. Mistral Vibe is Mistral AI's terminal coding agent, started with the vibe command; this is for people who use it next to Claude Code. When vibe is on the PATH, the skills are also packed in a plain form into ~/.tacktic/vibe-skills and a small file ~/.vibe/config.d/tacktic.toml (or under VIBE_HOME) points Mistral Vibe at that folder; Vibe re-reads skills when they change, and uninstall removes only those two."
+	return "Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. skills_source must be an absolute path or start with ~/, for example `schema: 1` then `skills_source: ~/path/to/your/skills`. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result. Mistral Vibe is Mistral AI's terminal coding agent, started with the vibe command; this is for people who use it next to Claude Code. When vibe is on the PATH, the skills are also packed in a plain form into ~/.tacktic/vibe-skills and a small file ~/.vibe/config.d/tacktic.toml (or under VIBE_HOME) points Mistral Vibe at that folder; Vibe re-reads skills when they change, and uninstall removes only those two. Antigravity is Google's coding agent, started in the terminal with the agy command; this too is for people who use it next to Claude Code. When agy is on the PATH, the skills are also packed in a plain form as a plugin in ~/.tacktic/agy-plugin, checked with agy plugin validate and installed with agy plugin install. Antigravity installs a copy, so every update installs it again. Uninstall removes only the tacktic plugin from Antigravity. Antigravity's settings and permissions are never edited."
 }
 
 func (enrollCmd) Help() string {
@@ -123,28 +123,44 @@ func (updateCmd) Run(e *env) error {
 	if err != nil {
 		return err
 	}
-	var finish func(ok bool)
-	if e.Runner.Has("vibe") {
-		vp, err := skills.Pack(src, bin, skills.Plain)
+	var finishers []func(ok bool)
+	done := func(ok bool) {
+		for _, f := range finishers {
+			f(ok)
+		}
+	}
+	var others []string
+	if e.Runner.Has("vibe") || e.Runner.Has("agy") {
+		plain, err := skills.Pack(src, bin, skills.Plain)
 		if err != nil {
 			return err
 		}
-		if finish, err = install.UpdateVibeSkills(vp.Files); err != nil {
-			return err
+		if e.Runner.Has("vibe") {
+			f, err := install.UpdateVibeSkills(plain.Files)
+			if err != nil {
+				return err
+			}
+			finishers = append(finishers, f)
+			others = append(others, "Mistral Vibe")
+		}
+		if e.Runner.Has("agy") {
+			f, err := install.UpdateAgySkills(e.Runner, version.String(), plain.Files)
+			if err != nil {
+				done(false)
+				return err
+			}
+			finishers = append(finishers, f)
+			others = append(others, "Antigravity")
 		}
 	}
 	if err := install.UpdateSkills(src, p.Names, p.Files); err != nil {
-		if finish != nil {
-			finish(false)
-		}
+		done(false)
 		return err
 	}
-	if finish != nil {
-		finish(true)
-	}
+	done(true)
 	fmt.Fprintf(e.out, "packed %d skills from %s: %s\n", len(p.Names), src, strings.Join(p.Names, ", "))
-	if finish != nil {
-		fmt.Fprintln(e.out, "packed them for Mistral Vibe too")
+	if len(others) > 0 {
+		fmt.Fprintf(e.out, "packed them for %s too\n", strings.Join(others, " and "))
 	}
 	return nil
 }
