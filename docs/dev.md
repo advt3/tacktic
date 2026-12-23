@@ -34,7 +34,11 @@ By contributing you agree your work is released under the [MIT license](../LICEN
 
 - `cmd/tacktic` — the entry point
 - `internal/` — one package per command or concern (`check`, `enroll`,
-  `install`, `settings`, ...); `internal/assets` holds the Claude Code plugin
+  `install`, `settings`, ...); `internal/assets` holds the Claude Code plugin.
+  `internal/skills` packs skills in a Claude form (`!`cmd`` status line,
+  `allowed-tools`) or a plain form for agents without those (status as an
+  instruction, no `allowed-tools`). `install.Runner` runs any agent's own CLI
+  command by name.
 
 ## Versions and releases
 

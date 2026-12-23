@@ -23,14 +23,14 @@ const CheckPhrase = "PELICAN-7"
 
 // Deps are the parts of the outside world commands use; tests replace them.
 type Deps struct {
-	Claude install.Claude
+	Runner install.Runner
 	Bin    func() (string, error) // absolute path of this binary
 	Cwd    func() (string, error)
 }
 
 func defaultDeps() Deps {
 	return Deps{
-		Claude: install.ExecClaude{},
+		Runner: install.ExecRunner{},
 		Cwd:    os.Getwd,
 		Bin: func() (string, error) {
 			p, err := os.Executable()
@@ -103,7 +103,7 @@ func (installCmd) Run(e *env) error {
 	if err != nil {
 		return err
 	}
-	if err := install.Install(e.Claude, version.String(), bin); err != nil {
+	if err := install.Install(e.Runner, version.String(), bin); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.out, "installed tacktic %s\n", version.String())
@@ -119,7 +119,7 @@ func (updateCmd) Run(e *env) error {
 	if err != nil {
 		return err
 	}
-	p, err := skills.Pack(src, bin)
+	p, err := skills.Pack(src, bin, skills.Claude)
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,7 @@ func (updateCmd) Run(e *env) error {
 }
 
 func (uninstallCmd) Run(e *env) error {
-	if err := install.Uninstall(e.Claude); err != nil {
+	if err := install.Uninstall(e.Runner); err != nil {
 		return err
 	}
 	fmt.Fprintln(e.out, "uninstalled tacktic")

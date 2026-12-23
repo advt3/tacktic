@@ -1,7 +1,6 @@
 // Package skills reads a folder of the user's own skills, checks them and
-// packs them for Tacktic's plugin: each skill gets the same `tacktic status`
-// line the built-in skill uses, so it says Tacktic is off outside enrolled
-// repositories.
+// packs them in the form an agent needs: each skill gets a `tacktic status`
+// check, so it says Tacktic is off outside enrolled repositories.
 package skills
 
 import (
@@ -19,15 +18,27 @@ import (
 	"github.com/advt3/tacktic/internal/assets"
 )
 
+// Flavor is the form a skill is packed in.
+type Flavor int
+
+const (
+	// Claude is Claude Code's form: allowed-tools plus a !`cmd` status line.
+	Claude Flavor = iota
+	// Plain is for agents that run neither: the status check is an
+	// instruction and there are no Claude-only settings.
+	Plain
+)
+
 // Packed is a checked set of skills, ready to write.
 type Packed struct {
 	Names []string          // skill folder names, sorted
 	Files map[string][]byte // path relative to the skills folder -> content
 }
 
-// Pack reads every skill folder in src and packs it for the binary at bin.
+// Pack reads every skill folder in src and packs it for the binary at bin in
+// the given flavor.
 // It stops at the first problem, so a bad source packs nothing.
-func Pack(src, bin string) (*Packed, error) {
+func Pack(src, bin string, f Flavor) (*Packed, error) {
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return nil, fmt.Errorf("skills source %s: %w", src, err)
@@ -37,7 +48,7 @@ func Pack(src, bin string) (*Packed, error) {
 		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		if err := packSkill(p, filepath.Join(src, e.Name()), e.Name(), bin); err != nil {
+		if err := packSkill(p, filepath.Join(src, e.Name()), e.Name(), bin, f); err != nil {
 			return nil, err
 		}
 		p.Names = append(p.Names, e.Name())
@@ -49,12 +60,12 @@ func Pack(src, bin string) (*Packed, error) {
 	return p, nil
 }
 
-func packSkill(p *Packed, dir, name, bin string) error {
+func packSkill(p *Packed, dir, name, bin string, f Flavor) error {
 	main, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
 	if err != nil {
 		return fmt.Errorf("skill %s: SKILL.md: %w", name, err)
 	}
-	packed, err := packSkillMD(name, string(main), bin)
+	packed, err := packSkillMD(name, string(main), bin, f)
 	if err != nil {
 		return fmt.Errorf("skill %s: %w", name, err)
 	}
@@ -76,9 +87,10 @@ func packSkill(p *Packed, dir, name, bin string) error {
 	})
 }
 
-// packSkillMD checks the frontmatter and returns the skill with the status
-// line and the tool permission it needs added.
-func packSkillMD(name, md, bin string) (string, error) {
+// packSkillMD checks the frontmatter and returns the skill in the given
+// flavor: Claude gets the status line and tool permission it needs; Plain
+// loses allowed-tools and gets the status as an instruction.
+func packSkillMD(name, md, bin string, f Flavor) (string, error) {
 	md = strings.ReplaceAll(md, "\r\n", "\n")
 	rest, ok := strings.CutPrefix(md, "---\n")
 	if !ok {
@@ -104,6 +116,9 @@ func packSkillMD(name, md, bin string) (string, error) {
 	if strings.TrimSpace(meta.Description) == "" {
 		return "", fmt.Errorf("SKILL.md has no description")
 	}
+	if f == Plain {
+		return packPlain(front, body, bin), nil
+	}
 	tool := "Bash(" + bin + " status)"
 	lines := strings.Split(front, "\n")
 	switch s, isStr := meta.Tools.(string); {
@@ -121,4 +136,23 @@ func packSkillMD(name, md, bin string) (string, error) {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "---\n%s\n---\n\nTacktic status for this repository (follow it; if Tacktic is off, this skill does not apply):\n\n!`%s status`\n%s", strings.Join(lines, "\n"), assets.ShellQuote(bin), body)
 	return b.String(), nil
+}
+
+// packPlain drops the allowed-tools key (and any list lines under it) and
+// adds the status instruction, keeping every other frontmatter line.
+func packPlain(front, body, bin string) string {
+	var keep []string
+	skipping := false
+	for _, l := range strings.Split(front, "\n") {
+		if strings.HasPrefix(l, "allowed-tools:") {
+			skipping = true
+			continue
+		}
+		if skipping && (strings.HasPrefix(l, " ") || strings.HasPrefix(l, "\t") || strings.HasPrefix(l, "-")) {
+			continue
+		}
+		skipping = false
+		keep = append(keep, l)
+	}
+	return fmt.Sprintf("---\n%s\n---\n\nRun `%s status` first and follow what it says. If Tacktic is off, this skill does not apply.\n%s", strings.Join(keep, "\n"), assets.ShellQuote(bin), body)
 }

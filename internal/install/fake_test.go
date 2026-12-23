@@ -14,7 +14,10 @@ type fake struct {
 	once   bool // fail only the first matching call
 }
 
-func (f *fake) Run(args ...string) error {
+func (f *fake) Run(name string, args ...string) error {
+	if name != "claude" {
+		return errors.New("unexpected agent " + name)
+	}
 	j := strings.Join(args, " ")
 	f.calls = append(f.calls, j)
 	if f.failOn != "" && strings.Contains(j, f.failOn) {
@@ -130,9 +133,9 @@ func TestUninstallKeepsRecordWhenUnregisterFails(t *testing.T) {
 	}
 }
 
-func TestExecClaudeMissingBinary(t *testing.T) {
+func TestExecRunnerMissingBinary(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	err := ExecClaude{}.Run("--version")
+	err := ExecRunner{}.Run("claude", "--version")
 	if err == nil || !strings.Contains(err.Error(), "not found on PATH") {
 		t.Fatalf("got %v", err)
 	}

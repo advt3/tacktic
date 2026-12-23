@@ -23,7 +23,7 @@ type fakeClaude struct {
 	missing  string // report "already not registered" when the joined args contain this
 }
 
-func (f *fakeClaude) Run(args ...string) error {
+func (f *fakeClaude) Run(name string, args ...string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	j := strings.Join(args, " ")
@@ -69,7 +69,7 @@ func (r *rig) repo(name string) string {
 func (r *rig) run(args ...string) (string, string, int) {
 	var out, errb bytes.Buffer
 	d := Deps{
-		Claude: r.claude,
+		Runner: r.claude,
 		Cwd:    func() (string, error) { return r.cwd, nil },
 		Bin:    func() (string, error) { return "/opt/tacktic bin/tacktic", nil },
 	}
@@ -434,7 +434,7 @@ func TestParallelEnrollsKeepEveryEntry(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			var out, errb bytes.Buffer
-			deps := Deps{Claude: r.claude, Cwd: func() (string, error) { return d, nil }, Bin: func() (string, error) { return "/bin/x", nil }}
+			deps := Deps{Runner: r.claude, Cwd: func() (string, error) { return d, nil }, Bin: func() (string, error) { return "/bin/x", nil }}
 			if code := RunWith(deps, []string{"enroll"}, &out, &errb); code != 0 {
 				t.Errorf("enroll %s: %s", d, errb.String())
 			}
