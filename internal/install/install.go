@@ -19,30 +19,31 @@ import (
 	"github.com/advt3/tacktic/internal/home"
 )
 
-// Claude runs a `claude` CLI command.
-type Claude interface {
-	Run(args ...string) error
+// Runner runs another agent's own CLI command, such as `claude plugin install`.
+// Every agent's install and update steps go through it.
+type Runner interface {
+	Run(name string, args ...string) error
 }
 
-// ErrNotRegistered is returned by a Claude when an uninstall or remove names
+// ErrNotRegistered is returned by a Runner when an uninstall or remove names
 // something that is already not registered.
 var ErrNotRegistered = errors.New("not registered")
 
-// ExecClaude runs the real claude binary.
-type ExecClaude struct{}
+// ExecRunner runs the real binary named by the command.
+type ExecRunner struct{}
 
-func (ExecClaude) Run(args ...string) error {
-	path, err := exec.LookPath("claude")
+func (ExecRunner) Run(name string, args ...string) error {
+	path, err := exec.LookPath(name)
 	if err != nil {
-		return errors.New("the claude CLI was not found on PATH: install Claude Code first")
+		return fmt.Errorf("the %s CLI was not found on PATH: install it first", name)
 	}
 	out, err := exec.Command(path, args...).CombinedOutput()
 	if err != nil {
 		removal := len(args) > 2 && (args[1] == "uninstall" || args[1] == "marketplace" && args[2] == "remove")
 		if removal && strings.Contains(string(out), "not found") {
-			return fmt.Errorf("claude %v: %w\n%s", args, ErrNotRegistered, out)
+			return fmt.Errorf("%s %v: %w\n%s", name, args, ErrNotRegistered, out)
 		}
-		return fmt.Errorf("claude %v failed: %w\n%s", args, err, out)
+		return fmt.Errorf("%s %v failed: %w\n%s", name, args, err, out)
 	}
 	return nil
 }
@@ -80,8 +81,8 @@ func Installed() (string, error) {
 // Install registers the plugin at the given version. bin is the absolute path
 // of the tacktic binary the skill will call. If anything fails, nothing is
 // left behind.
-func Install(c Claude, version, bin string) error {
-	if err := c.Run("--version"); err != nil { // fail before writing anything
+func Install(c Runner, version, bin string) error {
+	if err := c.Run("claude", "--version"); err != nil { // fail before writing anything
 		return err
 	}
 	unlock, err := lock()
@@ -158,11 +159,11 @@ func Install(c Claude, version, bin string) error {
 	return nil
 }
 
-func register(c Claude, dir string) error {
-	if err := c.Run("plugin", "marketplace", "add", dir); err != nil {
+func register(c Runner, dir string) error {
+	if err := c.Run("claude", "plugin", "marketplace", "add", dir); err != nil {
 		return err
 	}
-	return c.Run("plugin", "install", assets.Plugin+"@"+assets.Marketplace)
+	return c.Run("claude", "plugin", "install", assets.Plugin+"@"+assets.Marketplace)
 }
 
 // dropRecord is the last resort when the old install cannot be restored: the
@@ -184,7 +185,7 @@ func lock() (func(), error) {
 
 // Uninstall removes Tacktic's registration and its install files. It leaves
 // enrollment (~/.tacktic/projects.yaml) alone.
-func Uninstall(c Claude) error {
+func Uninstall(c Runner) error {
 	unlock, err := lock()
 	if err != nil {
 		return err
@@ -219,13 +220,13 @@ func Uninstall(c Claude) error {
 // unregister removes the plugin and its marketplace. Something that is already
 // not registered counts as done; any other error is returned, after both
 // steps have been tried.
-func unregister(c Claude) error {
+func unregister(c Runner) error {
 	var first error
 	for _, args := range [][]string{
 		{"plugin", "uninstall", assets.Plugin + "@" + assets.Marketplace},
 		{"plugin", "marketplace", "remove", assets.Marketplace},
 	} {
-		if err := c.Run(args...); err != nil && !errors.Is(err, ErrNotRegistered) && first == nil {
+		if err := c.Run("claude", args...); err != nil && !errors.Is(err, ErrNotRegistered) && first == nil {
 			first = err
 		}
 	}

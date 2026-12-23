@@ -23,21 +23,21 @@ func TestRealClaudeKeepsOtherSettings(t *testing.T) {
 	seed := `{"theme":"dark","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo mine"}]}]},"enabledPlugins":{"other@elsewhere":true}}`
 	os.WriteFile(filepath.Join(cfg, "settings.json"), []byte(seed), 0o644)
 
-	if err := Install(ExecClaude{}, "0.1.0+20261222T0704Z", "/bin/true"); err != nil {
+	if err := Install(ExecRunner{}, "0.1.0+20261222T0704Z", "/bin/true"); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := exec.Command("claude", "plugin", "list").CombinedOutput()
 	if !strings.Contains(string(list), "tacktic@tacktic") {
 		t.Fatalf("plugin not registered:\n%s", list)
 	}
-	if err := Install(ExecClaude{}, "0.2.0+20270101T0000Z", "/bin/true"); err != nil {
+	if err := Install(ExecRunner{}, "0.2.0+20270101T0000Z", "/bin/true"); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = exec.Command("claude", "plugin", "list").CombinedOutput()
 	if !strings.Contains(string(list), "0.2.0") || strings.Contains(string(list), "0.1.0") {
 		t.Fatalf("upgrade did not replace the old version:\n%s", list)
 	}
-	if err := Uninstall(ExecClaude{}); err != nil {
+	if err := Uninstall(ExecRunner{}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = exec.Command("claude", "plugin", "list").CombinedOutput()
