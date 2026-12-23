@@ -23,6 +23,16 @@ tacktic enroll                             # turn Tacktic on for this repository
 tacktic check                              # compare the current change with the targets
 ```
 
+`tacktic update` reads `~/.tacktic/settings.yaml`, a file per machine that lives
+outside any repository:
+
+```yaml
+schema: 1
+skills_source: ~/path/to/your/skills
+```
+
+`skills_source` must be an absolute path or start with `~/`. Unknown keys are an error.
+
 Shell completion for bash, zsh and fish: add `source <(tacktic completion bash)`
 (or `zsh`) to your shell rc file, or for fish run
 `tacktic completion fish > ~/.config/fish/completions/tacktic.fish`.
