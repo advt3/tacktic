@@ -112,6 +112,7 @@ func TestReportStatesOverAndWithinTarget(t *testing.T) {
 	var s settings.Settings
 	s.Sprawl.TargetFiles, s.Sprawl.TargetDirs, s.Size.TargetDiffLines = 2, 1, 100
 	s.Size.StopDiffLines = 200
+	s.Sprawl.StopFiles = 5
 	c := Change{Paths: []string{"a/x", "b/y", "b/z"}, Lines: 100, Risky: []string{"b/y"}}
 	out := Report(c, s)
 	for _, want := range []string{
@@ -119,7 +120,7 @@ func TestReportStatesOverAndWithinTarget(t *testing.T) {
 		"directories: 2 touched (aim for 1 or fewer): over target",
 		"lines: 100 changed (aim for 100 or fewer): within target",
 		"risk surfaces: 1 touched, go slowly here\n  b/y\n",
-		"carry on. Above 200 changed lines, stop",
+		"carry on. Above 5 changed files or 200 changed lines, stop",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q:\n%s", want, out)

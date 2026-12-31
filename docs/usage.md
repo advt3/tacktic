@@ -34,19 +34,19 @@ Turn Tacktic off for the current git repository.
 
 Print the built-in defaults, sprawl first.
 
-Prints target_files and target_dirs, then target_diff_lines and stop_diff_lines, then the risk surfaces (glob patterns for auth, secrets, migrations, CI and dependency files). The target_ values are what the agent aims for. Above 1000 changed lines (stop_diff_lines) the agent stops, says what the change contains and asks the person.
+Prints target_files, stop_files and target_dirs, then target_diff_lines and stop_diff_lines, then the risk surfaces (glob patterns for auth, secrets, migrations, CI and dependency files). The target_ values are what the agent aims for. Above 15 changed files (stop_files) or 1000 changed lines (stop_diff_lines) the agent stops, says what the change contains and asks the person.
 
 ## tacktic status
 
 Say whether Tacktic is on here. Used by the sample skill.
 
-In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. Above 1000 changed lines the agent stops, says what the change contains and asks the person. Elsewhere it says Tacktic is off.
+In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. The target is at most 10 changed files. Above 15 changed files or 1000 changed lines the agent stops, says what the change contains and asks the person. Elsewhere it says Tacktic is off.
 
 ## tacktic check
 
 Compare the current change with the targets and say when to stop and ask.
 
-Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Over target means carry on. Above 1000 changed lines it says to stop, say what the change contains and ask the person, not to trim it. Exits 0 in both cases, and 1 only on errors such as not a git repository or an unknown base.
+Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Over target means carry on; the file target is at most 10 changed files. Above 15 changed files or 1000 changed lines it says to stop, say what the change contains and ask the person, not to trim it. Exits 0 in both cases, and 1 only on errors such as not a git repository or an unknown base.
 
 - `--base`: Compare with the merge-base of HEAD and this ref instead of the default branch.
 

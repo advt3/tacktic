@@ -1,5 +1,5 @@
 // Package settings holds Tacktic's built-in defaults: the targets the agent
-// aims for, and the size above which it stops and asks.
+// aims for, and the sizes above which it stops and asks.
 package settings
 
 import (
@@ -22,6 +22,7 @@ type Settings struct {
 	Schema int `yaml:"schema"`
 	Sprawl struct {
 		TargetFiles target `yaml:"target_files"`
+		StopFiles   target `yaml:"stop_files"`
 		TargetDirs  target `yaml:"target_dirs"`
 	} `yaml:"sprawl"`
 	Size struct {
@@ -60,7 +61,7 @@ func parse(name string, b []byte) (Settings, error) {
 	for _, c := range []struct {
 		key string
 		v   target
-	}{{"sprawl.target_files", s.Sprawl.TargetFiles}, {"sprawl.target_dirs", s.Sprawl.TargetDirs}, {"size.target_diff_lines", s.Size.TargetDiffLines}, {"size.stop_diff_lines", s.Size.StopDiffLines}} {
+	}{{"sprawl.target_files", s.Sprawl.TargetFiles}, {"sprawl.stop_files", s.Sprawl.StopFiles}, {"sprawl.target_dirs", s.Sprawl.TargetDirs}, {"size.target_diff_lines", s.Size.TargetDiffLines}, {"size.stop_diff_lines", s.Size.StopDiffLines}} {
 		if c.v < 1 {
 			return s, fmt.Errorf("%s: %s is missing or below 1", name, c.key)
 		}
@@ -75,6 +76,7 @@ func parse(name string, b []byte) (Settings, error) {
 func (s Settings) Lines() []string {
 	return []string{
 		fmt.Sprintf("sprawl.target_files: %d", s.Sprawl.TargetFiles),
+		fmt.Sprintf("sprawl.stop_files: %d", s.Sprawl.StopFiles),
 		fmt.Sprintf("sprawl.target_dirs: %d", s.Sprawl.TargetDirs),
 		fmt.Sprintf("size.target_diff_lines: %d", s.Size.TargetDiffLines),
 		fmt.Sprintf("size.stop_diff_lines: %d", s.Size.StopDiffLines),
@@ -85,7 +87,7 @@ func (s Settings) Lines() []string {
 
 // StopRule says when the agent stops and asks the person.
 func (s Settings) StopRule() string {
-	return fmt.Sprintf("Above %d changed lines, stop, say what the change contains and ask the person; do not trim it to fit.", s.Size.StopDiffLines)
+	return fmt.Sprintf("Above %d changed files or %d changed lines, stop, say what the change contains and ask the person; do not trim it to fit.", s.Sprawl.StopFiles, s.Size.StopDiffLines)
 }
 
 // Guidance is the text the sample skill hands the agent in an enrolled repo.

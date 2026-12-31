@@ -22,9 +22,9 @@ pull request. Run both before you open one.
 ## Changes
 
 - Open an issue first for anything larger than a fix, so we agree on the shape.
-- Keep each increment to about 500 changed lines, in few files and few
-  directories. That is a target. Above 1000 changed lines, stop, say what the
-  change contains and ask.
+- Keep each increment to at most 10 changed files and about 500 changed lines,
+  in few directories. Those are targets. Above 15 changed files or 1000 changed
+  lines, stop, say what the change contains and ask.
 - Fail fast: stop at the first error. No silent fallbacks or retries.
 - Defaults live in the binary. User configuration holds only overrides.
 - Add or update tests with the code. Coverage must stay at or above the gate.

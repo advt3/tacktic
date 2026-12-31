@@ -13,5 +13,6 @@ it differs between enrolled and unenrolled repositories. Follow what it says.
 !`{{BIN}} status`
 
 When you finish a change, run `{{BIN}} check`: it compares the change with the
-targets. Over a target, carry on. Above 1000 changed lines, stop, say what the
-change contains and ask the person; do not trim it to fit.
+targets. Aim for at most 10 changed files. Over a target, carry on. Above 15
+changed files or 1000 changed lines, stop, say what the change contains and ask
+the person; do not trim it to fit.

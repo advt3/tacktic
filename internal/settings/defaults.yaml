@@ -1,8 +1,9 @@
 schema: 1
-# target_ values are what the agent aims for. Above stop_diff_lines changed
-# lines the agent stops and asks the person.
+# target_ values are what the agent aims for. Above stop_files changed files
+# or stop_diff_lines changed lines the agent stops and asks the person.
 sprawl:
-  target_files: 8
+  target_files: 10
+  stop_files: 15
   target_dirs: 3
 size:
   target_diff_lines: 500
