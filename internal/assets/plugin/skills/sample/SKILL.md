@@ -12,5 +12,6 @@ it differs between enrolled and unenrolled repositories. Follow what it says.
 
 !`{{BIN}} status`
 
-When you finish a change, run `{{BIN}} check` and read the result as guidance:
-it compares the change with the targets and never blocks you.
+When you finish a change, run `{{BIN}} check`: it compares the change with the
+targets. Over a target, carry on. Above 1000 changed lines, stop, say what the
+change contains and ask the person; do not trim it to fit.

@@ -1,5 +1,5 @@
 // Package check measures the current change in a git repository against the
-// targets. It is guidance: being over a target is a result, never an error.
+// targets. Being over a target or the stop size is a result, never an error.
 package check
 
 import (
@@ -167,6 +167,7 @@ func Report(c Change, s settings.Settings) string {
 	}
 	signal("files", len(c.Paths), int(s.Sprawl.TargetFiles), "changed")
 	signal("directories", len(c.Dirs()), int(s.Sprawl.TargetDirs), "touched")
+	stop := c.Lines > int(s.Size.StopDiffLines)
 	signal("lines", c.Lines, int(s.Size.TargetDiffLines), "changed")
 	if risky := c.Risky; len(risky) == 0 {
 		b.WriteString("risk surfaces: none touched\n")
@@ -176,6 +177,10 @@ func Report(c Change, s settings.Settings) string {
 			fmt.Fprintf(&b, "  %s\n", p)
 		}
 	}
-	b.WriteString("This is guidance only: no plan or approval is needed.\n")
+	if stop {
+		fmt.Fprintf(&b, "stop and ask: %s\n", s.StopRule())
+	} else {
+		fmt.Fprintf(&b, "carry on. %s\n", s.StopRule())
+	}
 	return b.String()
 }
