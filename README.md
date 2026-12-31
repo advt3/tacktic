@@ -41,7 +41,7 @@ With `vibe` on the PATH, `tacktic update` also packs the skills in a plain form
 into `~/.tacktic/vibe-skills` and writes `~/.vibe/config.d/tacktic.toml` (under
 `VIBE_HOME` if set), which adds that folder to Vibe's `skill_paths`. Vibe
 re-reads skills when they change, so later updates need no restart.
-`tacktic uninstall` removes only those two. Vibe asks once before running
+`tacktic uninstall` removes only what it wrote. Vibe asks once before running
 `tacktic status`.
 
 Antigravity is Google's coding agent; you start it in the terminal with `agy`.
@@ -52,6 +52,13 @@ every `tacktic update` installs it again, and new Antigravity sessions see the
 edited skills. `tacktic uninstall` removes only the `tacktic` plugin. Antigravity's
 own settings and permissions are never edited, and nothing is written into a
 repository. Antigravity asks once before running `tacktic status`.
+
+## The size check runs by itself
+
+In an enrolled repository a hook shows the `tacktic check` report when the agent
+finishes a change or runs `gh pr create`. If the check breaks, the hook stops the
+agent and shows the error. `tacktic install` adds the hooks to Claude Code;
+`tacktic update` adds them to Antigravity and Vibe (in `~/.vibe/plugins/tacktic`).
 
 Shell completion for bash, zsh and fish: add `source <(tacktic completion bash)`
 (or `zsh`) to your shell rc file, or for fish run

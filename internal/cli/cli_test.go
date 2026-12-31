@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -46,6 +47,7 @@ func (f *fakeClaude) Run(name string, args ...string) error {
 }
 
 type rig struct {
+	in     string // what a command reads on stdin
 	t      *testing.T
 	home   string
 	cwd    string
@@ -77,6 +79,7 @@ func (r *rig) run(args ...string) (string, string, int) {
 		Runner: r.claude,
 		Cwd:    func() (string, error) { return r.cwd, nil },
 		Bin:    func() (string, error) { return "/opt/tacktic bin/tacktic", nil },
+		In:     strings.NewReader(r.in),
 	}
 	code := RunWith(d, args, &out, &errb)
 	return out.String(), errb.String(), code
@@ -618,17 +621,36 @@ func TestCheckErrorsExitOne(t *testing.T) {
 	}
 }
 
-func TestStatusAndSkillTellAgentToRunCheck(t *testing.T) {
+func TestStatusAndSkillLeaveTheCheckToTheHook(t *testing.T) {
 	r := newRig(t)
 	r.cwd = r.repo("e")
 	r.must("enroll")
-	if out := r.must("status"); !strings.Contains(out, "tacktic check") || !strings.Contains(out, "do what its last line says") {
+	if out := r.must("status"); strings.Contains(out, "tacktic check`") || !strings.Contains(out, "A hook shows the size check") {
 		t.Fatalf("status:\n%s", out)
 	}
 	r.must("install")
 	skill := r.read(".tacktic/claude-plugin/plugin/skills/sample/SKILL.md")
-	if !strings.Contains(skill, "Bash(/opt/tacktic bin/tacktic check)") || !strings.Contains(skill, "at most 10 changed files") || !strings.Contains(skill, "Above 15\nchanged files or 1000 changed lines, stop") {
+	if strings.Contains(skill, "tacktic check") || !strings.Contains(skill, "at most 10 changed files") || !strings.Contains(skill, "Above 15\nchanged files or 1000 changed lines, stop") {
 		t.Fatalf("skill:\n%s", skill)
+	}
+	if hooks := r.read(".tacktic/claude-plugin/plugin/hooks/hooks.json"); !strings.Contains(hooks, "hook claude finish") {
+		t.Fatalf("hooks:\n%s", hooks)
+	}
+}
+
+func TestHookCommandReadsTheHookInput(t *testing.T) {
+	r := newRig(t)
+	d := r.checkRepo()
+	r.cwd = d
+	r.must("enroll")
+	put(t, d, "new.go", "x\n")
+	in, err := json.Marshal(map[string]string{"cwd": d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.in = string(in)
+	if out := r.must("hook", "claude", "finish"); !strings.Contains(out, `"systemMessage"`) || !strings.Contains(out, "lines: 1 changed") {
+		t.Fatalf("hook:\n%s", out)
 	}
 }
 

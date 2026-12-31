@@ -1,22 +1,26 @@
 package install
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 
+	"github.com/advt3/tacktic/internal/assets"
 	"github.com/advt3/tacktic/internal/home"
+	"github.com/advt3/tacktic/internal/hook"
 )
 
 // Vibe support: the Plain-packed skills live in ~/.tacktic/vibe-skills and one
 // fragment in Vibe's read-only user layer (config.d) adds that folder to
-// skill_paths. Vibe re-reads skill files on change, so an update only
-// rewrites the folder. Nothing else in Vibe's config is touched.
+// skill_paths. Vibe re-reads skill files on change. The hooks are a user plugin
+// in Vibe's plugins/tacktic folder, which new sessions load. Nothing else in
+// Vibe's config is touched.
 
-// vibeFragment is the path of Tacktic's config.d file; VIBE_HOME decides, as it does for Vibe.
-func vibeFragment() (string, error) {
+// vibePath is a path in Vibe's home; VIBE_HOME decides, as it does for Vibe.
+func vibePath(parts ...string) (string, error) {
 	d := os.Getenv("VIBE_HOME")
 	if d == "" {
 		h, err := os.UserHomeDir()
@@ -25,14 +29,68 @@ func vibeFragment() (string, error) {
 		}
 		d = filepath.Join(h, ".vibe")
 	}
-	return filepath.Join(d, "config.d", "tacktic.toml"), nil
+	return filepath.Join(append([]string{d}, parts...)...), nil
+}
+
+func vibeFragment() (string, error) { return vibePath("config.d", "tacktic.toml") }
+
+func vibePlugin() (string, error) { return vibePath("plugins", assets.Plugin) }
+
+// vibePluginFiles are the files of the Vibe plugin that carries the hooks.
+func vibePluginFiles(version, bin string) (map[string][]byte, error) {
+	manifest, err := json.MarshalIndent(map[string]any{
+		"$schema":     "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+		"name":        assets.Plugin,
+		"version":     version,
+		"description": "Tacktic: the size check hooks.",
+		"extensions":  map[string]any{"ai.mistral.vibe": map[string]int{"schemaVersion": 1}},
+	}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return map[string][]byte{
+		"plugin.json":                append(manifest, '\n'),
+		"ai.mistral.vibe/hooks.toml": hook.VibeConfig(bin),
+	}, nil
+}
+
+// writeVibePlugin writes the hooks plugin and returns how to undo it.
+func writeVibePlugin(version, bin string) (undo func(), err error) {
+	dir, err := vibePlugin()
+	if err != nil {
+		return nil, err
+	}
+	files, err := vibePluginFiles(version, bin)
+	if err != nil {
+		return nil, err
+	}
+	prev := map[string][]byte{}
+	for rel := range files {
+		if b, err := os.ReadFile(filepath.Join(dir, rel)); err == nil {
+			prev[rel] = b
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+	undo = func() {
+		if len(prev) == 0 {
+			os.RemoveAll(dir)
+			return
+		}
+		write(dir, prev)
+	}
+	if err := write(dir, files); err != nil {
+		undo()
+		return nil, err
+	}
+	return undo, nil
 }
 
 // UpdateVibeSkills replaces ~/.tacktic/vibe-skills with files and writes the
 // config.d fragment. It returns a finish to call once the rest of the update is
 // known: finish(true) drops the old copy, finish(false) puts the previous
 // state back. On any error here nothing has changed.
-func UpdateVibeSkills(files map[string][]byte) (finish func(ok bool), err error) {
+func UpdateVibeSkills(version, bin string, files map[string][]byte) (finish func(ok bool), err error) {
 	unlock, err := lock()
 	if err != nil {
 		return nil, err
@@ -86,23 +144,33 @@ func UpdateVibeSkills(files map[string][]byte) (finish func(ok bool), err error)
 		restore()
 		return nil, err
 	}
-	finish = func(ok bool) {
-		if ok {
-			os.RemoveAll(aside)
-			return
-		}
-		restore()
+	restoreFrag := func() {
 		if rerr != nil {
 			os.Remove(frag)
 		} else {
 			os.WriteFile(frag, prev, 0o644)
 		}
 	}
+	undoPlugin, err := writeVibePlugin(version, bin)
+	if err != nil {
+		restore()
+		restoreFrag()
+		return nil, err
+	}
+	finish = func(ok bool) {
+		if ok {
+			os.RemoveAll(aside)
+			return
+		}
+		restore()
+		restoreFrag()
+		undoPlugin()
+	}
 	return finish, nil
 }
 
-// removeVibe deletes only what tacktic wrote for Vibe: its skills folder and
-// its config.d fragment.
+// removeVibe deletes only what tacktic wrote for Vibe: its skills folder, its
+// plugin and its config.d fragment.
 func removeVibe() error {
 	dir, err := home.Path("vibe-skills")
 	if err != nil {
@@ -112,7 +180,11 @@ func removeVibe() error {
 	if err != nil {
 		return err
 	}
-	for _, d := range []string{dir, dir + ".old", dir + ".new"} {
+	plugin, err := vibePlugin()
+	if err != nil {
+		return err
+	}
+	for _, d := range []string{dir, dir + ".old", dir + ".new", plugin} {
 		if err := os.RemoveAll(d); err != nil {
 			return err
 		}

@@ -8,18 +8,19 @@ import (
 
 	"github.com/advt3/tacktic/internal/assets"
 	"github.com/advt3/tacktic/internal/home"
+	"github.com/advt3/tacktic/internal/hook"
 )
 
 // Antigravity support: Antigravity is Google's coding agent, started with the
 // agy command. The Plain-packed skills are rendered as a plugin in
-// ~/.tacktic/agy-plugin (plugin.json plus skills/), checked with
+// ~/.tacktic/agy-plugin (plugin.json, hooks.json and skills/), checked with
 // `agy plugin validate` and registered with `agy plugin install`. Antigravity
 // installs a copy, so every update installs again. Antigravity's own settings
 // and permission files are never edited.
 
 const agyDir = "agy-plugin"
 
-func agyTree(version string, files map[string][]byte) (map[string][]byte, error) {
+func agyTree(version, bin string, files map[string][]byte) (map[string][]byte, error) {
 	manifest, err := json.MarshalIndent(map[string]string{
 		"name":        assets.Plugin,
 		"version":     version,
@@ -30,6 +31,7 @@ func agyTree(version string, files map[string][]byte) (map[string][]byte, error)
 	}
 	tree := map[string][]byte{
 		"plugin.json":     append(manifest, '\n'),
+		"hooks.json":      hook.AntigravityConfig(bin),
 		".tacktic-schema": fmt.Appendf(nil, "schema: %d\n", home.SchemaVersion),
 	}
 	for rel, b := range files {
@@ -43,7 +45,7 @@ func agyTree(version string, files map[string][]byte) (map[string][]byte, error)
 // once the rest of the update is known: finish(true) drops the old copy,
 // finish(false) puts the previous plugin back. On any error here nothing has
 // changed.
-func UpdateAgySkills(c Runner, version string, files map[string][]byte) (finish func(ok bool), err error) {
+func UpdateAgySkills(c Runner, version, bin string, files map[string][]byte) (finish func(ok bool), err error) {
 	unlock, err := lock()
 	if err != nil {
 		return nil, err
@@ -56,7 +58,7 @@ func UpdateAgySkills(c Runner, version string, files map[string][]byte) (finish 
 	if r == nil {
 		return nil, errors.New("tacktic is not installed: run tacktic install first")
 	}
-	tree, err := agyTree(version, files)
+	tree, err := agyTree(version, bin, files)
 	if err != nil {
 		return nil, err
 	}
