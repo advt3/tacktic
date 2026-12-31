@@ -183,7 +183,7 @@ func TestStatusOnlyOnInEnrolledRepo(t *testing.T) {
 	if out := r.must("status"); !strings.Contains(out, "ON") || !strings.Contains(out, CheckPhrase) {
 		t.Fatalf("enrolled subdir: %s", out)
 	}
-	for _, want := range []string{"8 files", "3 directories", "500 changed lines", "auth", "secrets", "migrations", "CI", "dependency files", "carry on", "Above 1000 changed lines, stop", "glob patterns"} {
+	for _, want := range []string{"at most 10 files", "3 directories", "500 changed lines", "auth", "secrets", "migrations", "CI", "dependency files", "carry on", "Above 15 changed files or 1000 changed lines, stop", "glob patterns"} {
 		if !strings.Contains(r.must("status"), want) {
 			t.Fatalf("enrolled status lacks %q", want)
 		}
@@ -198,8 +198,8 @@ func TestStatusOnlyOnInEnrolledRepo(t *testing.T) {
 
 func TestSettingsPrintsDefaultsSprawlFirst(t *testing.T) {
 	out := newRig(t).must("settings")
-	i, j, k := strings.Index(out, "sprawl.target_files: 8"), strings.Index(out, "size.target_diff_lines: 500"), strings.Index(out, "risk_surfaces:")
-	if i < 0 || j < i || k < j || !strings.Contains(out, "sprawl.target_dirs: 3") || !strings.Contains(out, "size.stop_diff_lines: 1000") {
+	i, j, k := strings.Index(out, "sprawl.target_files: 10"), strings.Index(out, "size.target_diff_lines: 500"), strings.Index(out, "risk_surfaces:")
+	if i < 0 || j < i || k < j || !strings.Contains(out, "sprawl.target_dirs: 3") || !strings.Contains(out, "size.stop_diff_lines: 1000") || !strings.Contains(out, "sprawl.stop_files: 15") {
 		t.Fatalf("settings output: %s", out)
 	}
 }
@@ -486,7 +486,7 @@ func TestCheckSmallChangeIsWithinTarget(t *testing.T) {
 	d := r.checkRepo()
 	put(t, d, "README.md", "hi\nthere\n")
 	out := r.must("check")
-	for _, want := range []string{"files: 1 changed (aim for 8 or fewer): within target", "directories: 1 touched (aim for 3 or fewer): within target", "lines: 1 changed (aim for 500 or fewer): within target", "risk surfaces: none"} {
+	for _, want := range []string{"files: 1 changed (aim for 10 or fewer): within target", "directories: 1 touched (aim for 3 or fewer): within target", "lines: 1 changed (aim for 500 or fewer): within target", "risk surfaces: none"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
@@ -505,7 +505,7 @@ func TestCheckOverTargetStillExitsZero(t *testing.T) {
 	}
 	put(t, d, "big.txt", strings.Repeat("line\n", 600))
 	out := r.must("check")
-	for _, want := range []string{"files: 14 changed (aim for 8 or fewer): over target", "directories: 5 touched (aim for 3 or fewer): over target", "lines: ", "(aim for 500 or fewer): over target"} {
+	for _, want := range []string{"files: 14 changed (aim for 10 or fewer): over target", "directories: 5 touched (aim for 3 or fewer): over target", "lines: ", "(aim for 500 or fewer): over target"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
@@ -529,6 +529,27 @@ func TestCheckAsksOnlyAboveTheStopSize(t *testing.T) {
 		want := fmt.Sprintf("lines: %d changed (aim for 500 or fewer): %s\n", c.lines, c.state)
 		if !strings.Contains(out, want) || !strings.Contains(out, "\n"+c.last) || !strings.Contains(out, "do not trim it to fit") {
 			t.Fatalf("%d lines:\n%s", c.lines, out)
+		}
+	}
+}
+
+func TestCheckAsksOnlyAboveTheFileStop(t *testing.T) {
+	for _, c := range []struct {
+		files int
+		last  string
+	}{
+		{15, "carry on."},
+		{16, "stop and ask:"},
+	} {
+		r := newRig(t)
+		d := r.checkRepo()
+		for i := 0; i < c.files; i++ {
+			put(t, d, fmt.Sprintf("f%d.txt", i), "x\n")
+		}
+		out := r.must("check") // must fails on a non-zero exit
+		want := fmt.Sprintf("files: %d changed (aim for 10 or fewer): over target\n", c.files)
+		if !strings.Contains(out, want) || !strings.Contains(out, "\n"+c.last) || !strings.Contains(out, "do not trim it to fit") {
+			t.Fatalf("%d files:\n%s", c.files, out)
 		}
 	}
 }
@@ -606,7 +627,7 @@ func TestStatusAndSkillTellAgentToRunCheck(t *testing.T) {
 	}
 	r.must("install")
 	skill := r.read(".tacktic/claude-plugin/plugin/skills/sample/SKILL.md")
-	if !strings.Contains(skill, "Bash(/opt/tacktic bin/tacktic check)") || !strings.Contains(skill, "Above 1000 changed lines, stop") {
+	if !strings.Contains(skill, "Bash(/opt/tacktic bin/tacktic check)") || !strings.Contains(skill, "at most 10 changed files") || !strings.Contains(skill, "Above 15\nchanged files or 1000 changed lines, stop") {
 		t.Fatalf("skill:\n%s", skill)
 	}
 }

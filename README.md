@@ -2,8 +2,9 @@
 
 Tacktic steers coding agents through budget and risk management. It gives the
 agent targets for how big a change should be and which risky files it touches,
-then reports the change against them. About 500 changed lines is the size
-target. Above 1000, the agent stops, says what the change contains and asks you.
+then reports the change against them. The size targets are at most 10 changed
+files and about 500 changed lines. Above 15 files or 1000 lines, the agent
+stops, says what the change contains and asks you.
 
 It works with Claude Code, and also with Mistral Vibe, Mistral AI's terminal
 coding agent (started with the `vibe` command), and with Antigravity, Google's
