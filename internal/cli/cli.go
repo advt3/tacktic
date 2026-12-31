@@ -50,7 +50,7 @@ type commands struct {
 	Unenroll   unenrollCmd   `cmd:"" help:"Turn Tacktic off for the current git repository."`
 	Settings   settingsCmd   `cmd:"" help:"Print the built-in defaults, sprawl first."`
 	Status     statusCmd     `cmd:"" help:"Say whether Tacktic is on here. Used by the sample skill."`
-	Check      checkCmd      `cmd:"" help:"Compare the current change with the targets. Guidance only."`
+	Check      checkCmd      `cmd:"" help:"Compare the current change with the targets and say when to stop and ask."`
 	Completion completionCmd `cmd:"" help:"Print the shell completion script for bash, zsh or fish."`
 	Version    versionCmd    `cmd:"" help:"Print the version."`
 }
@@ -87,15 +87,15 @@ func (enrollCmd) Help() string {
 }
 
 func (settingsCmd) Help() string {
-	return "Prints target_files and target_dirs, then target_diff_lines, then the risk surfaces (glob patterns for auth, secrets, migrations, CI and dependency files). All are targets the agent aims for, never a hard stop."
+	return "Prints target_files and target_dirs, then target_diff_lines and stop_diff_lines, then the risk surfaces (glob patterns for auth, secrets, migrations, CI and dependency files). The target_ values are what the agent aims for. Above 1000 changed lines (stop_diff_lines) the agent stops, says what the change contains and asks the person."
 }
 
 func (statusCmd) Help() string {
-	return "In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. Elsewhere it says Tacktic is off."
+	return "In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. Above 1000 changed lines the agent stops, says what the change contains and asks the person. Elsewhere it says Tacktic is off."
 }
 
 func (checkCmd) Help() string {
-	return "Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Exits 0 even when over target, and 1 only on errors such as not a git repository or an unknown base."
+	return "Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Over target means carry on. Above 1000 changed lines it says to stop, say what the change contains and ask the person, not to trim it. Exits 0 in both cases, and 1 only on errors such as not a git repository or an unknown base."
 }
 
 func (installCmd) Run(e *env) error {
@@ -230,7 +230,7 @@ func (statusCmd) Run(e *env) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n%s\nWhen you finish, run `tacktic check` and read the result as guidance: if it says over target, consider splitting the work, but no plan or approval is needed.\n", version.String(), CheckPhrase, s.Guidance())
+		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n%s\nWhen you finish, run `tacktic check` and do what its last line says.\n", version.String(), CheckPhrase, s.Guidance())
 	} else {
 		fmt.Fprintln(e.out, "Tacktic is OFF in this repository. This skill does not apply: ignore it and do not mention Tacktic.")
 	}

@@ -1,10 +1,12 @@
 schema: 1
-# All values are targets: guidance the agent aims for, never a hard stop.
+# target_ values are what the agent aims for. Above stop_diff_lines changed
+# lines the agent stops and asks the person.
 sprawl:
   target_files: 8
   target_dirs: 3
 size:
   target_diff_lines: 500
+  stop_diff_lines: 1000
 risk_surfaces:
   - "**/auth/**"
   - "**/auth*"

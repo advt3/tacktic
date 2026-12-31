@@ -1,5 +1,5 @@
-// Package settings holds Tacktic's built-in defaults. Every value is a target
-// the agent aims for, never a hard stop.
+// Package settings holds Tacktic's built-in defaults: the targets the agent
+// aims for, and the size above which it stops and asks.
 package settings
 
 import (
@@ -26,6 +26,7 @@ type Settings struct {
 	} `yaml:"sprawl"`
 	Size struct {
 		TargetDiffLines target `yaml:"target_diff_lines"`
+		StopDiffLines   target `yaml:"stop_diff_lines"`
 	} `yaml:"size"`
 	RiskSurfaces []string `yaml:"risk_surfaces"`
 }
@@ -59,7 +60,7 @@ func parse(name string, b []byte) (Settings, error) {
 	for _, c := range []struct {
 		key string
 		v   target
-	}{{"sprawl.target_files", s.Sprawl.TargetFiles}, {"sprawl.target_dirs", s.Sprawl.TargetDirs}, {"size.target_diff_lines", s.Size.TargetDiffLines}} {
+	}{{"sprawl.target_files", s.Sprawl.TargetFiles}, {"sprawl.target_dirs", s.Sprawl.TargetDirs}, {"size.target_diff_lines", s.Size.TargetDiffLines}, {"size.stop_diff_lines", s.Size.StopDiffLines}} {
 		if c.v < 1 {
 			return s, fmt.Errorf("%s: %s is missing or below 1", name, c.key)
 		}
@@ -76,18 +77,25 @@ func (s Settings) Lines() []string {
 		fmt.Sprintf("sprawl.target_files: %d", s.Sprawl.TargetFiles),
 		fmt.Sprintf("sprawl.target_dirs: %d", s.Sprawl.TargetDirs),
 		fmt.Sprintf("size.target_diff_lines: %d", s.Size.TargetDiffLines),
+		fmt.Sprintf("size.stop_diff_lines: %d", s.Size.StopDiffLines),
 		"risk_surfaces: " + strings.Join(s.RiskSurfaces, ", "),
 		"(risk_surfaces are glob patterns, ** matches any depth)",
 	}
 }
 
+// StopRule says when the agent stops and asks the person.
+func (s Settings) StopRule() string {
+	return fmt.Sprintf("Above %d changed lines, stop, say what the change contains and ask the person; do not trim it to fit.", s.Size.StopDiffLines)
+}
+
 // Guidance is the text the sample skill hands the agent in an enrolled repo.
 func (s Settings) Guidance() string {
-	return fmt.Sprintf(`Budgets are targets to aim for, not limits: going over needs no plan and no approval.
+	return fmt.Sprintf(`Budgets are targets to aim for: when over one, carry on.
+%s
 Sprawl comes first: aim to change at most %d files in at most %d directories. Prefer one place and one purpose per increment, and split the work when it grows beyond that.
 Size comes second: aim for about %d changed lines.
 Go slowly on risk surfaces (auth, secrets, migrations, CI, dependency files); paths like: %s (glob patterns, ** matches any depth).`,
-		s.Sprawl.TargetFiles, s.Sprawl.TargetDirs, s.Size.TargetDiffLines, strings.Join(s.RiskSurfaces, ", "))
+		s.StopRule(), s.Sprawl.TargetFiles, s.Sprawl.TargetDirs, s.Size.TargetDiffLines, strings.Join(s.RiskSurfaces, ", "))
 }
 
 // User is the optional ~/.tacktic/settings.yaml, which overrides defaults.
