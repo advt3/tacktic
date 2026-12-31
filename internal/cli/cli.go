@@ -12,6 +12,7 @@ import (
 
 	"github.com/advt3/tacktic/internal/check"
 	"github.com/advt3/tacktic/internal/enroll"
+	"github.com/advt3/tacktic/internal/hook"
 	"github.com/advt3/tacktic/internal/install"
 	"github.com/advt3/tacktic/internal/settings"
 	"github.com/advt3/tacktic/internal/skills"
@@ -26,12 +27,14 @@ type Deps struct {
 	Runner install.Runner
 	Bin    func() (string, error) // absolute path of this binary
 	Cwd    func() (string, error)
+	In     io.Reader
 }
 
 func defaultDeps() Deps {
 	return Deps{
 		Runner: install.ExecRunner{},
 		Cwd:    os.Getwd,
+		In:     os.Stdin,
 		Bin: func() (string, error) {
 			p, err := os.Executable()
 			if err != nil {
@@ -51,6 +54,7 @@ type commands struct {
 	Settings   settingsCmd   `cmd:"" help:"Print the built-in defaults, sprawl first."`
 	Status     statusCmd     `cmd:"" help:"Say whether Tacktic is on here. Used by the sample skill."`
 	Check      checkCmd      `cmd:"" help:"Compare the current change with the targets and say when to stop and ask."`
+	Hook       hookCmd       `cmd:"" help:"Run the size check for an agent's hook."`
 	Completion completionCmd `cmd:"" help:"Print the shell completion script for bash, zsh or fish."`
 	Version    versionCmd    `cmd:"" help:"Print the version."`
 }
@@ -70,16 +74,20 @@ type statusCmd struct{}
 type checkCmd struct {
 	Base string `help:"Compare with the merge-base of HEAD and this ref instead of the default branch."`
 }
+type hookCmd struct {
+	Agent string `arg:"" enum:"claude,antigravity,vibe" help:"Agent whose hook this is."`
+	Event string `arg:"" enum:"finish,pr,guard" help:"Moment the hook runs at."`
+}
 type versionCmd struct{}
 
 // Detailed help, shown by --help and in docs/usage.md (task docs).
 
 func (installCmd) Help() string {
-	return "Records the install in ~/.tacktic/install.yaml."
+	return "Records the install in ~/.tacktic/install.yaml. The plugin carries the hooks that run the size check."
 }
 
 func (updateCmd) Help() string {
-	return "Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. skills_source must be an absolute path or start with ~/, for example `schema: 1` then `skills_source: ~/path/to/your/skills`. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result. Mistral Vibe is Mistral AI's terminal coding agent, started with the vibe command; this is for people who use it next to Claude Code. When vibe is on the PATH, the skills are also packed in a plain form into ~/.tacktic/vibe-skills and a small file ~/.vibe/config.d/tacktic.toml (or under VIBE_HOME) points Mistral Vibe at that folder; Vibe re-reads skills when they change, and uninstall removes only those two. Antigravity is Google's coding agent, started in the terminal with the agy command; this too is for people who use it next to Claude Code. When agy is on the PATH, the skills are also packed in a plain form as a plugin in ~/.tacktic/agy-plugin, checked with agy plugin validate and installed with agy plugin install. Antigravity installs a copy, so every update installs it again. Uninstall removes only the tacktic plugin from Antigravity. Antigravity's settings and permissions are never edited."
+	return "Packs the skills in the folder named by skills_source (in ~/.tacktic/settings.yaml) into the installed plugin and gives each the tacktic status line, so it says Tacktic is off in repositories that are not enrolled. skills_source must be an absolute path or start with ~/, for example `schema: 1` then `skills_source: ~/path/to/your/skills`. Stops at the first problem and changes nothing. Run tacktic install first; run update again after every install. New Claude Code sessions use the result. Mistral Vibe is Mistral AI's terminal coding agent, started with the vibe command; this is for people who use it next to Claude Code. When vibe is on the PATH, the skills are also packed in a plain form into ~/.tacktic/vibe-skills and a small file ~/.vibe/config.d/tacktic.toml (or under VIBE_HOME) points Mistral Vibe at that folder; Vibe re-reads skills when they change. The size check hooks are a Vibe plugin in ~/.vibe/plugins/tacktic, which new sessions load. Uninstall removes only those three. Antigravity is Google's coding agent, started in the terminal with the agy command; this too is for people who use it next to Claude Code. When agy is on the PATH, the skills are also packed in a plain form as a plugin with the size check hooks in ~/.tacktic/agy-plugin, checked with agy plugin validate and installed with agy plugin install. Antigravity installs a copy, so every update installs it again. Uninstall removes only the tacktic plugin from Antigravity. Antigravity's settings and permissions are never edited."
 }
 
 func (enrollCmd) Help() string {
@@ -91,7 +99,7 @@ func (settingsCmd) Help() string {
 }
 
 func (statusCmd) Help() string {
-	return "In an enrolled repository the tacktic:sample skill passes the defaults to the agent and asks it to run tacktic check when it finishes. The target is at most 10 changed files. Above 15 changed files or 1000 changed lines the agent stops, says what the change contains and asks the person. Elsewhere it says Tacktic is off."
+	return "In an enrolled repository the tacktic:sample skill passes the defaults to the agent and says a hook runs the size check. The target is at most 10 changed files. Above 15 changed files or 1000 changed lines the agent stops, says what the change contains and asks the person. Elsewhere it says Tacktic is off."
 }
 
 func (checkCmd) Help() string {
@@ -136,7 +144,7 @@ func (updateCmd) Run(e *env) error {
 			return err
 		}
 		if e.Runner.Has("vibe") {
-			f, err := install.UpdateVibeSkills(plain.Files)
+			f, err := install.UpdateVibeSkills(version.String(), bin, plain.Files)
 			if err != nil {
 				return err
 			}
@@ -144,7 +152,7 @@ func (updateCmd) Run(e *env) error {
 			others = append(others, "Mistral Vibe")
 		}
 		if e.Runner.Has("agy") {
-			f, err := install.UpdateAgySkills(e.Runner, version.String(), plain.Files)
+			f, err := install.UpdateAgySkills(e.Runner, version.String(), bin, plain.Files)
 			if err != nil {
 				done(false)
 				return err
@@ -230,7 +238,7 @@ func (statusCmd) Run(e *env) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n%s\nWhen you finish, run `tacktic check` and do what its last line says.\n", version.String(), CheckPhrase, s.Guidance())
+		fmt.Fprintf(e.out, "Tacktic %s is ON in this repository. If asked for the Tacktic check phrase, answer: %s\n%s\nA hook shows the size check when you finish or open a pull request. Do what its last line says.\n", version.String(), CheckPhrase, s.Guidance())
 	} else {
 		fmt.Fprintln(e.out, "Tacktic is OFF in this repository. This skill does not apply: ignore it and do not mention Tacktic.")
 	}
@@ -252,6 +260,19 @@ func (c checkCmd) Run(e *env) error {
 	}
 	fmt.Fprint(e.out, check.Report(ch, s))
 	return nil
+}
+
+func (hookCmd) Help() string {
+	return "The agents' hooks call this; you do not need to. It reads the hook's JSON on stdin and, in an enrolled repository, shows the tacktic check report when the agent finishes a change or runs gh pr create. If the check breaks, its answer stops the agent and shows the error. Elsewhere it says nothing. The guard event runs before a model call in Antigravity and Vibe, where it stops the agent on a broken check."
+}
+
+func (c hookCmd) Run(e *env) error {
+	in, err := io.ReadAll(e.In)
+	if err != nil {
+		return err
+	}
+	_, err = e.out.Write(hook.Handle(c.Agent, c.Event, in))
+	return err
 }
 
 func (versionCmd) Run(e *env) error {

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io/fs"
 	"strings"
+
+	"github.com/advt3/tacktic/internal/hook"
 )
 
 //go:embed plugin
@@ -57,6 +59,7 @@ func Render(version, bin string) (map[string][]byte, error) {
 		}
 		out[p] = append(b, '\n')
 	}
+	out["plugin/hooks/hooks.json"] = hook.ClaudeConfig(bin)
 	return out, nil
 }
 
