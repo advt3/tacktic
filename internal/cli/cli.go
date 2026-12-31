@@ -95,7 +95,7 @@ func (statusCmd) Help() string {
 }
 
 func (checkCmd) Help() string {
-	return "Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. Over target means carry on; the file target is at most 10 changed files. Above 15 changed files or 1000 changed lines it says to stop, say what the change contains and ask the person, not to trim it. Exits 0 in both cases, and 1 only on errors such as not a git repository or an unknown base."
+	return "Reports the change (staged, unstaged and untracked) against the targets: files, then directories, then lines, then the risk surfaces it touches. The lines row shows the total, how many are production and how many are tests and config; the targets and the stop use the total. Tests are test files by name and anything under test, tests or testdata; config is yaml, json, toml, xml, ini, cfg, conf, properties, lock, go.mod, go.sum and .gitignore files; everything else, docs included, is production. Over target means carry on; the file target is at most 10 changed files. Above 15 changed files or 1000 changed lines it says to stop, say what the change contains and ask the person, not to trim it. Exits 0 in both cases, and 1 only on errors such as not a git repository or an unknown base."
 }
 
 func (installCmd) Run(e *env) error {

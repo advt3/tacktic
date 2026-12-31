@@ -19,7 +19,16 @@ import (
 type Change struct {
 	Paths []string // changed paths, slash separated, sorted
 	Lines int      // added plus removed
+	Other int      // the part of Lines in tests and config; the rest is production
 	Risky []string // changed paths matching a risk surface pattern, sorted
+}
+
+// otherPatterns are the paths whose lines count as tests and config.
+var otherPatterns = []string{
+	"**/*_test.*", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*Test.java", "**/*Test.kt",
+	"**/test/**", "**/tests/**", "**/testdata/**",
+	"**/*.yaml", "**/*.yml", "**/*.json", "**/*.toml", "**/*.xml", "**/*.ini", "**/*.cfg",
+	"**/*.conf", "**/*.properties", "**/*.lock", "**/go.mod", "**/go.sum", "**/.gitignore",
 }
 
 // Measure reads the change in the git work tree containing dir against base,
@@ -36,6 +45,7 @@ func Measure(dir, base string, patterns []string) (Change, error) {
 		return Change{}, err
 	}
 	var c Change
+	lines := map[string]int{}
 	out, err := git(root, "diff", "--numstat", "--no-renames", "-z", mb)
 	if err != nil {
 		return c, err
@@ -55,6 +65,7 @@ func Measure(dir, base string, patterns []string) (Change, error) {
 			return c, fmt.Errorf("unexpected output from git diff: %q", rec)
 		}
 		c.Lines += a + d
+		lines[f[2]] = a + d
 	}
 	out, err = git(root, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
@@ -70,29 +81,47 @@ func Measure(dir, base string, patterns []string) (Change, error) {
 		}
 		c.Paths = append(c.Paths, p)
 		c.Lines += n
+		lines[p] = n
 	}
 	sort.Strings(c.Paths)
-	seen := map[string]bool{}
-	for _, pat := range patterns {
-		spec := ":(glob)" + pat
-		for _, args := range [][]string{
-			{"diff", "--name-only", "--no-renames", "-z", mb, "--", spec},
-			{"ls-files", "--others", "--exclude-standard", "-z", "--", spec},
-		} {
-			out, err := git(root, args...)
-			if err != nil {
-				return c, err
-			}
-			for _, p := range strings.Split(out, "\x00") {
-				if p != "" && !seen[p] {
-					seen[p] = true
-					c.Risky = append(c.Risky, p)
-				}
+	other, err := matching(root, mb, otherPatterns)
+	if err != nil {
+		return c, err
+	}
+	for _, p := range other {
+		c.Other += lines[p]
+	}
+	c.Risky, err = matching(root, mb, patterns)
+	return c, err
+}
+
+// matching returns the changed paths, tracked or not, that match any of the
+// glob patterns, sorted.
+func matching(root, mb string, patterns []string) ([]string, error) {
+	if len(patterns) == 0 {
+		return nil, nil
+	}
+	specs := make([]string, len(patterns))
+	for i, p := range patterns {
+		specs[i] = ":(glob)" + p
+	}
+	var paths []string
+	for _, args := range [][]string{
+		{"diff", "--name-only", "--no-renames", "-z", mb, "--"},
+		{"ls-files", "--others", "--exclude-standard", "-z", "--"},
+	} {
+		out, err := git(root, append(args, specs...)...)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range strings.Split(out, "\x00") {
+			if p != "" {
+				paths = append(paths, p)
 			}
 		}
 	}
-	sort.Strings(c.Risky)
-	return c, nil
+	sort.Strings(paths)
+	return paths, nil
 }
 
 // newFileLines counts the lines of an untracked file using git; binary files are zero.
@@ -168,7 +197,7 @@ func Report(c Change, s settings.Settings) string {
 	signal("files", len(c.Paths), int(s.Sprawl.TargetFiles), "changed")
 	signal("directories", len(c.Dirs()), int(s.Sprawl.TargetDirs), "touched")
 	stop := len(c.Paths) > int(s.Sprawl.StopFiles) || c.Lines > int(s.Size.StopDiffLines)
-	signal("lines", c.Lines, int(s.Size.TargetDiffLines), "changed")
+	signal("lines", c.Lines, int(s.Size.TargetDiffLines), fmt.Sprintf("changed, %d production and %d tests and config", c.Lines-c.Other, c.Other))
 	if risky := c.Risky; len(risky) == 0 {
 		b.WriteString("risk surfaces: none touched\n")
 	} else {

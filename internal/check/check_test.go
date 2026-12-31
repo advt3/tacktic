@@ -113,12 +113,12 @@ func TestReportStatesOverAndWithinTarget(t *testing.T) {
 	s.Sprawl.TargetFiles, s.Sprawl.TargetDirs, s.Size.TargetDiffLines = 2, 1, 100
 	s.Size.StopDiffLines = 200
 	s.Sprawl.StopFiles = 5
-	c := Change{Paths: []string{"a/x", "b/y", "b/z"}, Lines: 100, Risky: []string{"b/y"}}
+	c := Change{Paths: []string{"a/x", "b/y", "b/z"}, Lines: 100, Other: 40, Risky: []string{"b/y"}}
 	out := Report(c, s)
 	for _, want := range []string{
 		"files: 3 changed (aim for 2 or fewer): over target",
 		"directories: 2 touched (aim for 1 or fewer): over target",
-		"lines: 100 changed (aim for 100 or fewer): within target",
+		"lines: 100 changed, 60 production and 40 tests and config (aim for 100 or fewer): within target",
 		"risk surfaces: 1 touched, go slowly here\n  b/y\n",
 		"carry on. Above 5 changed files or 200 changed lines, stop",
 	} {
@@ -128,5 +128,23 @@ func TestReportStatesOverAndWithinTarget(t *testing.T) {
 	}
 	if out := Report(Change{}, s); !strings.Contains(out, "risk surfaces: none touched") {
 		t.Errorf("empty change:\n%s", out)
+	}
+}
+
+func TestMeasureSeparatesTestAndConfigLines(t *testing.T) {
+	d := repo(t)
+	put(t, d, "a.txt", "one\ntwo\nthree\n")        // production, tracked, 1 line
+	put(t, d, "main.go", strings.Repeat("x\n", 2)) // production, 2 lines
+	put(t, d, "main_test.go", strings.Repeat("x\n", 3))
+	put(t, d, "pkg/testdata/in.txt", strings.Repeat("x\n", 4))
+	put(t, d, "ci.yml", strings.Repeat("x\n", 5))
+	gitIn(t, d, "add", "ci.yml") // staged counts the same as untracked
+
+	c, err := Measure(d, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Lines != 15 || c.Other != 12 {
+		t.Fatalf("lines %d, tests and config %d, want 15 and 12", c.Lines, c.Other)
 	}
 }

@@ -486,7 +486,7 @@ func TestCheckSmallChangeIsWithinTarget(t *testing.T) {
 	d := r.checkRepo()
 	put(t, d, "README.md", "hi\nthere\n")
 	out := r.must("check")
-	for _, want := range []string{"files: 1 changed (aim for 10 or fewer): within target", "directories: 1 touched (aim for 3 or fewer): within target", "lines: 1 changed (aim for 500 or fewer): within target", "risk surfaces: none"} {
+	for _, want := range []string{"files: 1 changed (aim for 10 or fewer): within target", "directories: 1 touched (aim for 3 or fewer): within target", "lines: 1 changed, 1 production and 0 tests and config (aim for 500 or fewer): within target", "risk surfaces: none"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
@@ -526,7 +526,7 @@ func TestCheckAsksOnlyAboveTheStopSize(t *testing.T) {
 		d := r.checkRepo()
 		put(t, d, "big.txt", strings.Repeat("line\n", c.lines))
 		out := r.must("check") // must fails on a non-zero exit
-		want := fmt.Sprintf("lines: %d changed (aim for 500 or fewer): %s\n", c.lines, c.state)
+		want := fmt.Sprintf("lines: %d changed, %d production and 0 tests and config (aim for 500 or fewer): %s\n", c.lines, c.lines, c.state)
 		if !strings.Contains(out, want) || !strings.Contains(out, "\n"+c.last) || !strings.Contains(out, "do not trim it to fit") {
 			t.Fatalf("%d lines:\n%s", c.lines, out)
 		}
@@ -866,5 +866,24 @@ func TestAgyUpdateIsUndoneWhenClaudeUpdateFails(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(r.home, ".tacktic", "agy-plugin", "skills", "mine", "SKILL.md"))
 	if !strings.Contains(string(b), "description: Mine.") {
 		t.Fatalf("agy plugin not restored: %s", b)
+	}
+}
+
+func TestCheckShowsProductionApartFromTests(t *testing.T) {
+	for _, c := range []struct {
+		production, tests int
+		row, last         string
+	}{
+		{300, 400, "lines: 700 changed, 300 production and 400 tests and config (", "carry on."},
+		{600, 600, "lines: 1200 changed, 600 production and 600 tests and config (", "stop and ask:"},
+	} {
+		r := newRig(t)
+		d := r.checkRepo()
+		put(t, d, "a.go", strings.Repeat("line\n", c.production))
+		put(t, d, "a_test.go", strings.Repeat("line\n", c.tests))
+		out := r.must("check")
+		if !strings.Contains(out, c.row) || !strings.Contains(out, "\n"+c.last) {
+			t.Fatalf("%d and %d lines:\n%s", c.production, c.tests, out)
+		}
 	}
 }
